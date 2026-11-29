@@ -78,6 +78,16 @@ rejectMixed(nixlMemViewH local, nixlMemViewH remote, int *result) {
     }
 }
 
+__global__ void
+inspectMcst(nixlMemViewH remote, int *result) {
+    using namespace nixl::gpu::impl::gpunetio;
+    const auto *wrapper = static_cast<const nixl::gpu::memViewWrapper *>(remote);
+    const auto *view = static_cast<const GpunetioDeviceView *>(wrapper->backend_memview);
+    const auto *qp = view->context->lane->qp;
+    // Bit 0 is the hardware field; bit 1 is the selected test policy.
+    *result = (qp->need_mcst ? 1 : 0) | (compat::needsDump(qp) ? 2 : 0);
+}
+
 #if NIXL_GPUNETIO_PUBLIC_FIFO_ONLY
 __global__ void
 publicDefaultAdmission(nixlMemViewH local, nixlMemViewH remote, int *result) {
@@ -206,7 +216,11 @@ scalarGet(nixlMemViewH local,
 
 // Exercise multiple standard requests on the same channel without a caller scratch buffer.
 __global__ void
-standardGets(nixlMemViewH local, nixlMemViewH remote, unsigned channel, int *result) {
+standardGets(nixlMemViewH local,
+             nixlMemViewH remote,
+             unsigned channel,
+             const uint8_t *destination,
+             int *result) {
     using namespace nixl::gpu;
     xferStatusH a{}, b{}, c{};
     const memViewElem r{remote, 0, 17};
@@ -222,6 +236,12 @@ standardGets(nixlMemViewH local, nixlMemViewH remote, unsigned channel, int *res
         get({local, 0, 4096}, r, 64, channel, 2, nullptr) != NIXL_ERR_INVALID_PARAM) {
         *result = 41;
         return;
+    }
+    for (unsigned i = 0; i < 256; ++i) {
+        if (destination[4096 + i] != uint8_t(((17 + i % 64) * 13 + 7) % 251)) {
+            *result = 67;
+            return;
+        }
     }
 }
 
@@ -435,7 +455,11 @@ largeVerify(const uint8_t *buffer, size_t bytes, uint8_t salt, uint8_t guard, in
 }
 
 __global__ void
-largeTransfer(nixlMemViewH local, nixlMemViewH remote, size_t bytes, int *result) {
+largeTransfer(nixlMemViewH local,
+              nixlMemViewH remote,
+              size_t bytes,
+              const uint8_t *destination,
+              int *result) {
     using namespace nixl::gpu;
     xferStatusH status{};
     auto rc = get({local, 0, 64}, {remote, 0, 64}, bytes, 0, 0, &status);
@@ -449,6 +473,17 @@ largeTransfer(nixlMemViewH local, nixlMemViewH remote, size_t bytes, int *result
     } while (rc == NIXL_IN_PROG && globalTimerNs() < deadline);
     if (rc != NIXL_SUCCESS) {
         *result = 66;
+        return;
+    }
+    const size_t offsets[] = {0,
+                              DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE - 1,
+                              DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE,
+                              DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE + 63};
+    for (size_t offset : offsets) {
+        if (offset >= bytes || destination[64 + offset] != uint8_t((offset * 13 + 7) % 251)) {
+            *result = 71;
+            return;
+        }
     }
 }
 
@@ -478,6 +513,40 @@ expectCqError(nixlMemViewH local, nixlMemViewH remote, unsigned channel, int *re
         rc = nixl::gpu::getXferStatus(status);
     } while (rc == NIXL_IN_PROG && globalTimerNs() < deadline);
     *result = rc == NIXL_ERR_BACKEND ? 0 : 18;
+}
+
+// Corrupt only the deferred DUMP after checking that the prior READ remains intact.
+__global__ void
+expectDumpCqError(nixlMemViewH local, nixlMemViewH remote, unsigned channel, int *result) {
+    using namespace nixl::gpu;
+    using namespace nixl::gpu::impl::gpunetio;
+    const auto *wrapper = static_cast<const memViewWrapper *>(remote);
+    const auto *view = static_cast<const GpunetioDeviceView *>(wrapper->backend_memview);
+    auto *lane = view->context->channels + channel;
+    const uint64_t before = lane->active_ticket;
+    xferStatusH status{};
+    if (get({local, 0, kScalarDst}, {remote, 0, 17}, 256, channel, flags::defer, &status) !=
+            NIXL_IN_PROG ||
+        lane->active_ticket != before + 2 || lane->next_retire != before || lane->capacity != 0) {
+        *result = 68;
+        return;
+    }
+    auto *wqe = doca_gpu_dev_verbs_get_wqe_ptr(lane->qp, before + 1);
+    if ((doca_gpu_dev_verbs_bswap32(wqe->snd_cseg.opmod_idx_opcode) & 0xff) !=
+        DOCA_GPUNETIO_MLX5_OPCODE_DUMP) {
+        *result = 69;
+        return;
+    }
+    wqe->snd_dseg0.lkey = 0;
+    auto rc = NIXL_IN_PROG;
+    const auto deadline = globalTimerNs() + 5000000000ull;
+    do {
+        rc = getXferStatus(status);
+    } while (rc == NIXL_IN_PROG && globalTimerNs() < deadline);
+    if (rc != NIXL_ERR_BACKEND || lane->next_retire != before + 1 ||
+        get({local, 0, kScalarDst}, {remote, 0, 17}, 256, channel) != NIXL_ERR_BACKEND) {
+        *result = 70;
+    }
 }
 
 // In a disposable process, a bad middle WQE must remain visible when polling a later handle.
@@ -1046,6 +1115,8 @@ main(int argc, char **argv) {
         uint64_t *device_generation = nullptr;
         check(cudaMalloc(&device_generation, 3 * sizeof(uint64_t)), "generation buffer");
         std::set<uint64_t> lane_addresses, qp_addresses;
+        bool session_supported = true;
+        const bool require_mcst = std::getenv("NIXL_GPUNETIO_TEST_REQUIRE_MCST") != nullptr;
         for (unsigned channel = 0; channel < qps; ++channel) {
             auto local_view = locals[channel], remote_view = remotes[channel];
             inspectLane<<<1, 1>>>(local_view, device_generation, false);
@@ -1057,6 +1128,23 @@ main(int argc, char **argv) {
                 !qp_addresses.insert(identity[2]).second) {
                 throw std::runtime_error("pool channels alias the same lane or QP");
             }
+            inspectMcst<<<1, 1>>>(remote_view, device_result);
+            check(cudaDeviceSynchronize(), "inspect QP MCST requirement");
+            int mcst = 0;
+            check(cudaMemcpy(&mcst, device_result, sizeof(mcst), cudaMemcpyDeviceToHost),
+                  "read QP MCST requirement");
+            const bool actual_mcst = (mcst & 1) != 0;
+            const bool policy_mcst = (mcst & 2) != 0;
+            std::cout << "MCST channel=" << channel << " actual=" << actual_mcst
+                      << " policy=" << policy_mcst << '\n';
+            if (require_mcst && !actual_mcst) {
+                throw std::runtime_error("QP does not require MCST");
+            }
+            if (channel && session_supported != !policy_mcst) {
+                throw std::runtime_error("inconsistent MCST policy across channels");
+            }
+            session_supported = !policy_mcst;
+            check(cudaMemset(device_result, 0, sizeof(int)), "reset scalar result");
 #if NIXL_GPUNETIO_PUBLIC_FIFO_ONLY
             publicDefaultAdmission<<<1, 1>>>(local_view, remote_view, device_result);
             check(cudaGetLastError(), "launch public default admission");
@@ -1064,15 +1152,11 @@ main(int argc, char **argv) {
             int admission = 0;
             check(cudaMemcpy(&admission, device_result, sizeof(admission), cudaMemcpyDeviceToHost),
                   "read public default admission");
-            if (admission == 29) {
-                std::cout << "SKIP native GET qualification: MCST consistency is unsupported\n"
-                          << std::flush;
-                std::_Exit(0);
-            }
-            if (admission) {
+            if ((admission == 29) != !session_supported || (admission && admission != 29)) {
                 throw std::runtime_error("public default lane admission failed");
             }
 #endif
+            check(cudaMemset(device_result, 0, sizeof(int)), "reset scalar result");
             check(cudaMemset(destination + kScalarDst, 0xa5, 3 * 256),
                   "poison scalar destinations");
             scalarGet<<<1, 1>>>(local_view, remote_view, channel, destination, device_result);
@@ -1081,16 +1165,11 @@ main(int argc, char **argv) {
             int result = 0;
             check(cudaMemcpy(&result, device_result, sizeof(result), cudaMemcpyDeviceToHost),
                   "read scalar status");
-            if (result == 29) {
-                std::cout << "SKIP native GET qualification: MCST consistency is unsupported\n"
-                          << std::flush;
-                std::_Exit(0);
-            }
             if (result) {
                 throw std::runtime_error("scalar GET failed: " + std::to_string(result));
             }
             // Cross the 2048-entry SQ/CQ wrap and repeatedly consume before kernel exit.
-            for (unsigned round = 0; round < 130; ++round) {
+            for (unsigned round = 0; session_supported && round < 130; ++round) {
                 check(cudaMemset(destination + kBatchDst, 0xa5, kCount * kItemBytes),
                       "poison batch destination");
 #if !defined(NIXL_GPUNETIO_PUBLIC_FIFO_ONLY) || !NIXL_GPUNETIO_PUBLIC_FIFO_ONLY
@@ -1099,11 +1178,6 @@ main(int argc, char **argv) {
                 check(cudaDeviceSynchronize(), "complete parallel batch GET");
                 check(cudaMemcpy(&result, device_result, sizeof(result), cudaMemcpyDeviceToHost),
                       "read parallel batch status");
-                if (result == 29) {
-                    std::cout << "SKIP native GET qualification: MCST consistency is unsupported\n"
-                              << std::flush;
-                    std::_Exit(0);
-                }
                 if (result) {
                     throw std::runtime_error("parallel batch GET failed: " +
                                              std::to_string(result));
@@ -1116,11 +1190,6 @@ main(int argc, char **argv) {
                 check(cudaDeviceSynchronize(), "complete FIFO batch GET");
                 check(cudaMemcpy(&result, device_result, sizeof(result), cudaMemcpyDeviceToHost),
                       "read FIFO batch status");
-                if (result == 29) {
-                    std::cout << "SKIP native GET qualification: MCST consistency is unsupported\n"
-                              << std::flush;
-                    std::_Exit(0);
-                }
                 if (result) {
                     throw std::runtime_error("FIFO batch GET failed: " + std::to_string(result));
                 }
@@ -1166,154 +1235,165 @@ main(int argc, char **argv) {
             if (i >= kScalarDst && i < kScalarDst + 3 * 256) {
                 expected = expected_source[17 + (i - kScalarDst) % 256];
             }
-            if (i >= kBatchDst && i < kBatchDst + kCount * kItemBytes) {
+            if (session_supported && i >= kBatchDst && i < kBatchDst + kCount * kItemBytes) {
                 expected = expected_source[512 + i - kBatchDst];
             }
             if (i != kScratch && received[i] != expected) {
                 throw std::runtime_error("data/guard mismatch at " + std::to_string(i));
             }
         }
-        for (unsigned channel = 0; channel < qps; ++channel) {
-            int result = 0;
-            for (unsigned round = 0; round < 90; ++round) {
-                check(cudaMemset(destination + kBatchDst, 0xa5, 24 * kItemBytes),
-                      "poison pipeline destination");
-                fifoPipeline<<<1, 1>>>(
-                    locals[channel], remotes[channel], destination, device_result);
-                check(cudaGetLastError(), "launch FIFO pipeline");
-                check(cudaDeviceSynchronize(), "complete FIFO pipeline");
-                check(cudaMemcpy(&result, device_result, sizeof(result), cudaMemcpyDeviceToHost),
-                      "read pipeline status");
-                if (result == 30) {
-                    std::cout << "SKIP FIFO pipeline: MCST consistency required\n";
-                    break;
-                }
-                if (result) {
-                    throw std::runtime_error("FIFO pipeline failed: " + std::to_string(result));
-                }
-            }
-        }
-        // Ordered graph nodes hold a lane across kernel boundaries; no block
-        // waits for another block to be scheduled.
-        PersistentRead *contention = nullptr;
-        int *contention_result = nullptr;
-        cudaStream_t contention_stream;
-        cudaGraph_t contention_graph;
-        cudaGraphExec_t contention_exec;
-        check(cudaMalloc(&contention, sizeof(PersistentRead)), "allocate contention session");
-        check(cudaMalloc(&contention_result, sizeof(int)), "allocate contention result");
-        check(cudaStreamCreateWithFlags(&contention_stream, cudaStreamNonBlocking),
-              "create contention stream");
-        check(cudaStreamBeginCapture(contention_stream, cudaStreamCaptureModeGlobal),
-              "begin contention capture");
-        publishPersistent<<<1, 1, 0, contention_stream>>>(
-            locals[0], remotes[0], kBatchDst, 512, contention);
-        rejectBusyLane<<<1, 1, 0, contention_stream>>>(locals[0], remotes[0], contention_result);
-        retirePersistent<<<1, 1, 0, contention_stream>>>(destination, kBatchDst, 512, contention);
-        check(cudaGetLastError(), "capture ordered lane ownership nodes");
-        check(cudaStreamEndCapture(contention_stream, &contention_graph), "end contention capture");
-        check(cudaGraphInstantiate(&contention_exec, contention_graph, 0),
-              "instantiate contention graph");
-        for (unsigned replay = 0; replay < 10; ++replay) {
-            check(cudaMemset(contention_result, 0xff, sizeof(int)), "reset contention result");
-            check(cudaMemset(destination + kBatchDst, 0xa5, kItemBytes),
-                  "poison contention destination");
-            check(cudaDeviceSynchronize(), "complete contention resets");
-            check(cudaGraphLaunch(contention_exec, contention_stream), "launch contention graph");
-            check(cudaStreamSynchronize(contention_stream), "synchronize contention graph");
-            int busy_result = 1;
-            check(cudaMemcpy(&busy_result, contention_result, sizeof(int), cudaMemcpyDeviceToHost),
-                  "read contention result");
-            if (busy_result != 0) {
-                throw std::runtime_error("held FIFO lane admitted a second session");
-            }
-            check(
-                cudaMemcpy(&busy_result, &contention->result, sizeof(int), cudaMemcpyDeviceToHost),
-                "read contention retirement result");
-            if (busy_result != NIXL_SUCCESS) {
-                throw std::runtime_error("ordered lane ownership replay failed");
-            }
-        }
-        check(cudaGraphExecDestroy(contention_exec), "destroy contention executable");
-        check(cudaGraphDestroy(contention_graph), "destroy contention graph");
-        check(cudaStreamDestroy(contention_stream), "destroy contention stream");
-        check(cudaFree(contention_result), "free contention result");
-        check(cudaFree(contention), "free contention session");
-
-        if (qps >= 2) {
-            PersistentRead *parallel[2] = {nullptr, nullptr};
-            cudaStream_t streams[2];
-            cudaGraph_t publish_graphs[2], retire_graphs[2];
-            cudaGraphExec_t publish_execs[2], retire_execs[2];
-            cudaEvent_t published[2];
-            for (unsigned i = 0; i < 2; ++i) {
-                check(cudaMalloc(&parallel[i], sizeof(PersistentRead)),
-                      "allocate parallel session");
-                check(cudaStreamCreateWithFlags(&streams[i], cudaStreamNonBlocking),
-                      "create parallel Graph stream");
-                check(cudaEventCreateWithFlags(&published[i], cudaEventDisableTiming),
-                      "create publication event");
-                check(cudaStreamBeginCapture(streams[i], cudaStreamCaptureModeGlobal),
-                      "begin publication Graph capture");
-                publishPersistent<<<1, 1, 0, streams[i]>>>(locals[i],
-                                                           remotes[i],
-                                                           kBatchDst + i * kItemBytes,
-                                                           512 + i * kItemBytes,
-                                                           parallel[i]);
-                check(cudaGetLastError(), "capture lane publication");
-                check(cudaStreamEndCapture(streams[i], &publish_graphs[i]),
-                      "end publication Graph capture");
-                check(cudaGraphInstantiate(&publish_execs[i], publish_graphs[i], 0),
-                      "instantiate publication Graph");
-                check(cudaStreamBeginCapture(streams[i], cudaStreamCaptureModeGlobal),
-                      "begin retirement Graph capture");
-                retirePersistent<<<1, 1, 0, streams[i]>>>(
-                    destination, kBatchDst + i * kItemBytes, 512 + i * kItemBytes, parallel[i]);
-                check(cudaGetLastError(), "capture lane retirement");
-                check(cudaStreamEndCapture(streams[i], &retire_graphs[i]),
-                      "end retirement Graph capture");
-                check(cudaGraphInstantiate(&retire_execs[i], retire_graphs[i], 0),
-                      "instantiate retirement Graph");
-            }
-            for (unsigned replay = 0; replay < 10; ++replay) {
-                check(cudaMemset(destination + kBatchDst, 0xa5, 2 * kItemBytes),
-                      "poison parallel Graph destinations");
-                check(cudaDeviceSynchronize(), "complete parallel destination poison");
-                for (unsigned i = 0; i < 2; ++i) {
-                    check(cudaGraphLaunch(publish_execs[i], streams[i]),
-                          "launch publication Graph");
-                    check(cudaEventRecord(published[i], streams[i]), "record publication event");
-                }
-                for (unsigned i = 0; i < 2; ++i) {
-                    check(cudaStreamWaitEvent(streams[i], published[1 - i], 0),
-                          "wait for both lane publications");
-                    check(cudaGraphLaunch(retire_execs[i], streams[i]), "launch retirement Graph");
-                }
-                for (auto stream : streams) {
-                    check(cudaStreamSynchronize(stream), "synchronize parallel Graphs");
-                }
-                int results[2]{};
-                for (unsigned i = 0; i < 2; ++i) {
+        if (session_supported) {
+            for (unsigned channel = 0; channel < qps; ++channel) {
+                int result = 0;
+                for (unsigned round = 0; round < 90; ++round) {
+                    check(cudaMemset(destination + kBatchDst, 0xa5, 24 * kItemBytes),
+                          "poison pipeline destination");
+                    fifoPipeline<<<1, 1>>>(
+                        locals[channel], remotes[channel], destination, device_result);
+                    check(cudaGetLastError(), "launch FIFO pipeline");
+                    check(cudaDeviceSynchronize(), "complete FIFO pipeline");
                     check(
-                        cudaMemcpy(
-                            &results[i], &parallel[i]->result, sizeof(int), cudaMemcpyDeviceToHost),
-                        "read parallel Graph result");
-                }
-                if (results[0] != NIXL_SUCCESS || results[1] != NIXL_SUCCESS) {
-                    throw std::runtime_error("parallel FIFO Graph GET failed");
+                        cudaMemcpy(&result, device_result, sizeof(result), cudaMemcpyDeviceToHost),
+                        "read pipeline status");
+                    if (result == 30) {
+                        std::cout << "SKIP FIFO pipeline: MCST consistency required\n";
+                        break;
+                    }
+                    if (result) {
+                        throw std::runtime_error("FIFO pipeline failed: " + std::to_string(result));
+                    }
                 }
             }
-            for (unsigned i = 0; i < 2; ++i) {
-                check(cudaGraphExecDestroy(publish_execs[i]), "destroy publication executable");
-                check(cudaGraphExecDestroy(retire_execs[i]), "destroy retirement executable");
-                check(cudaGraphDestroy(publish_graphs[i]), "destroy publication Graph");
-                check(cudaGraphDestroy(retire_graphs[i]), "destroy retirement Graph");
-                check(cudaEventDestroy(published[i]), "destroy publication event");
-                check(cudaStreamDestroy(streams[i]), "destroy parallel Graph stream");
-                check(cudaFree(parallel[i]), "free parallel session");
+            // Ordered graph nodes hold a lane across kernel boundaries; no block
+            // waits for another block to be scheduled.
+            PersistentRead *contention = nullptr;
+            int *contention_result = nullptr;
+            cudaStream_t contention_stream;
+            cudaGraph_t contention_graph;
+            cudaGraphExec_t contention_exec;
+            check(cudaMalloc(&contention, sizeof(PersistentRead)), "allocate contention session");
+            check(cudaMalloc(&contention_result, sizeof(int)), "allocate contention result");
+            check(cudaStreamCreateWithFlags(&contention_stream, cudaStreamNonBlocking),
+                  "create contention stream");
+            check(cudaStreamBeginCapture(contention_stream, cudaStreamCaptureModeGlobal),
+                  "begin contention capture");
+            publishPersistent<<<1, 1, 0, contention_stream>>>(
+                locals[0], remotes[0], kBatchDst, 512, contention);
+            rejectBusyLane<<<1, 1, 0, contention_stream>>>(
+                locals[0], remotes[0], contention_result);
+            retirePersistent<<<1, 1, 0, contention_stream>>>(
+                destination, kBatchDst, 512, contention);
+            check(cudaGetLastError(), "capture ordered lane ownership nodes");
+            check(cudaStreamEndCapture(contention_stream, &contention_graph),
+                  "end contention capture");
+            check(cudaGraphInstantiate(&contention_exec, contention_graph, 0),
+                  "instantiate contention graph");
+            for (unsigned replay = 0; replay < 10; ++replay) {
+                check(cudaMemset(contention_result, 0xff, sizeof(int)), "reset contention result");
+                check(cudaMemset(destination + kBatchDst, 0xa5, kItemBytes),
+                      "poison contention destination");
+                check(cudaDeviceSynchronize(), "complete contention resets");
+                check(cudaGraphLaunch(contention_exec, contention_stream),
+                      "launch contention graph");
+                check(cudaStreamSynchronize(contention_stream), "synchronize contention graph");
+                int busy_result = 1;
+                check(cudaMemcpy(
+                          &busy_result, contention_result, sizeof(int), cudaMemcpyDeviceToHost),
+                      "read contention result");
+                if (busy_result != 0) {
+                    throw std::runtime_error("held FIFO lane admitted a second session");
+                }
+                check(cudaMemcpy(
+                          &busy_result, &contention->result, sizeof(int), cudaMemcpyDeviceToHost),
+                      "read contention retirement result");
+                if (busy_result != NIXL_SUCCESS) {
+                    throw std::runtime_error("ordered lane ownership replay failed");
+                }
             }
-        }
-        // Run the standard GET checks after the legacy GET and Graph data oracles.
+            check(cudaGraphExecDestroy(contention_exec), "destroy contention executable");
+            check(cudaGraphDestroy(contention_graph), "destroy contention graph");
+            check(cudaStreamDestroy(contention_stream), "destroy contention stream");
+            check(cudaFree(contention_result), "free contention result");
+            check(cudaFree(contention), "free contention session");
+
+            if (qps >= 2) {
+                PersistentRead *parallel[2] = {nullptr, nullptr};
+                cudaStream_t streams[2];
+                cudaGraph_t publish_graphs[2], retire_graphs[2];
+                cudaGraphExec_t publish_execs[2], retire_execs[2];
+                cudaEvent_t published[2];
+                for (unsigned i = 0; i < 2; ++i) {
+                    check(cudaMalloc(&parallel[i], sizeof(PersistentRead)),
+                          "allocate parallel session");
+                    check(cudaStreamCreateWithFlags(&streams[i], cudaStreamNonBlocking),
+                          "create parallel Graph stream");
+                    check(cudaEventCreateWithFlags(&published[i], cudaEventDisableTiming),
+                          "create publication event");
+                    check(cudaStreamBeginCapture(streams[i], cudaStreamCaptureModeGlobal),
+                          "begin publication Graph capture");
+                    publishPersistent<<<1, 1, 0, streams[i]>>>(locals[i],
+                                                               remotes[i],
+                                                               kBatchDst + i * kItemBytes,
+                                                               512 + i * kItemBytes,
+                                                               parallel[i]);
+                    check(cudaGetLastError(), "capture lane publication");
+                    check(cudaStreamEndCapture(streams[i], &publish_graphs[i]),
+                          "end publication Graph capture");
+                    check(cudaGraphInstantiate(&publish_execs[i], publish_graphs[i], 0),
+                          "instantiate publication Graph");
+                    check(cudaStreamBeginCapture(streams[i], cudaStreamCaptureModeGlobal),
+                          "begin retirement Graph capture");
+                    retirePersistent<<<1, 1, 0, streams[i]>>>(
+                        destination, kBatchDst + i * kItemBytes, 512 + i * kItemBytes, parallel[i]);
+                    check(cudaGetLastError(), "capture lane retirement");
+                    check(cudaStreamEndCapture(streams[i], &retire_graphs[i]),
+                          "end retirement Graph capture");
+                    check(cudaGraphInstantiate(&retire_execs[i], retire_graphs[i], 0),
+                          "instantiate retirement Graph");
+                }
+                for (unsigned replay = 0; replay < 10; ++replay) {
+                    check(cudaMemset(destination + kBatchDst, 0xa5, 2 * kItemBytes),
+                          "poison parallel Graph destinations");
+                    check(cudaDeviceSynchronize(), "complete parallel destination poison");
+                    for (unsigned i = 0; i < 2; ++i) {
+                        check(cudaGraphLaunch(publish_execs[i], streams[i]),
+                              "launch publication Graph");
+                        check(cudaEventRecord(published[i], streams[i]),
+                              "record publication event");
+                    }
+                    for (unsigned i = 0; i < 2; ++i) {
+                        check(cudaStreamWaitEvent(streams[i], published[1 - i], 0),
+                              "wait for both lane publications");
+                        check(cudaGraphLaunch(retire_execs[i], streams[i]),
+                              "launch retirement Graph");
+                    }
+                    for (auto stream : streams) {
+                        check(cudaStreamSynchronize(stream), "synchronize parallel Graphs");
+                    }
+                    int results[2]{};
+                    for (unsigned i = 0; i < 2; ++i) {
+                        check(cudaMemcpy(&results[i],
+                                         &parallel[i]->result,
+                                         sizeof(int),
+                                         cudaMemcpyDeviceToHost),
+                              "read parallel Graph result");
+                    }
+                    if (results[0] != NIXL_SUCCESS || results[1] != NIXL_SUCCESS) {
+                        throw std::runtime_error("parallel FIFO Graph GET failed");
+                    }
+                }
+                for (unsigned i = 0; i < 2; ++i) {
+                    check(cudaGraphExecDestroy(publish_execs[i]), "destroy publication executable");
+                    check(cudaGraphExecDestroy(retire_execs[i]), "destroy retirement executable");
+                    check(cudaGraphDestroy(publish_graphs[i]), "destroy publication Graph");
+                    check(cudaGraphDestroy(retire_graphs[i]), "destroy retirement Graph");
+                    check(cudaEventDestroy(published[i]), "destroy publication event");
+                    check(cudaStreamDestroy(streams[i]), "destroy parallel Graph stream");
+                    check(cudaFree(parallel[i]), "free parallel session");
+                }
+            }
+        } // session_supported
+        // Standard GET checks run independently of readSession support.
         auto checkStandardResult = [&]() {
             check(cudaDeviceSynchronize(), "complete standard GET test");
             int result = 0;
@@ -1361,7 +1441,7 @@ main(int argc, char **argv) {
         statuslessPrefixGet<<<1, 1>>>(locals[0], remotes[0], destination, device_result);
         check(cudaGetLastError(), "launch null-status deferred GETs");
         checkStandardResult();
-        if (qps > 1) {
+        if (qps > 1 && session_supported) {
             check(cudaMemset(destination + 4096, 0xa5, 64),
                   "poison independent channel destination");
             check(cudaMemset(device_result, 0, sizeof(int)), "reset channel isolation result");
@@ -1390,7 +1470,7 @@ main(int argc, char **argv) {
         for (unsigned channel = 0; channel < qps; ++channel) {
             check(cudaMemset(destination + 4096, 0xa5, 256), "poison standard GET destinations");
             check(cudaMemset(device_result, 0, sizeof(int)), "reset standard result");
-            standardGets<<<1, 1>>>(locals[0], remotes[0], channel, device_result);
+            standardGets<<<1, 1>>>(locals[0], remotes[0], channel, destination, device_result);
             check(cudaGetLastError(), "launch standard GET operations");
             checkStandardResult();
             verifyStandard();
@@ -1430,14 +1510,17 @@ main(int argc, char **argv) {
               "create standard stream");
         check(cudaStreamBeginCapture(standard_stream, cudaStreamCaptureModeGlobal),
               "capture standard GET");
-        standardGets<<<1, 1, 0, standard_stream>>>(locals[0], remotes[0], 0, device_result);
+        standardGets<<<1, 1, 0, standard_stream>>>(
+            locals[0], remotes[0], 0, destination, device_result);
         check(cudaGetLastError(), "capture standard GETs");
         check(cudaStreamEndCapture(standard_stream, &standard_graph), "end standard capture");
         check(cudaGraphInstantiate(&standard_exec, standard_graph, 0),
               "instantiate standard graph");
         for (unsigned replay = 0; replay < 10; ++replay) {
-            check(cudaMemset(destination + 4096, 0xa5, 256), "poison standard graph destinations");
-            check(cudaMemset(device_result, 0, sizeof(int)), "reset standard graph result");
+            check(cudaMemsetAsync(destination + 4096, 0xa5, 256, standard_stream),
+                  "poison standard graph destinations");
+            check(cudaMemsetAsync(device_result, 0, sizeof(int), standard_stream),
+                  "reset standard graph result");
             check(cudaGraphLaunch(standard_exec, standard_stream), "launch standard graph");
             check(cudaStreamSynchronize(standard_stream), "complete standard graph");
             checkStandardResult();
@@ -1457,7 +1540,7 @@ main(int argc, char **argv) {
             check(cudaDeviceSynchronize(), "complete large reader fill");
             check(cudaMemset(device_result, 0, sizeof(int)), "reset large GET result");
             largeTransfer<<<1, 1>>>(
-                large_local_view, large_remote_view, large_bytes, device_result);
+                large_local_view, large_remote_view, large_bytes, large_reader, device_result);
             check(cudaGetLastError(), "launch large GET");
             checkStandardResult();
             largeVerify<<<256, 256>>>(large_reader, large_bytes, 7, 0xd7, device_result);
@@ -1481,10 +1564,15 @@ main(int argc, char **argv) {
             uint64_t before = 0, after = 0;
             const bool real_error = std::getenv("NIXL_GPUNETIO_TEST_CQ_ERROR") != nullptr;
             if (real_error) {
-                if (std::getenv("NIXL_GPUNETIO_TEST_STANDARD_CQ_ERROR")) {
+                if (std::getenv("NIXL_GPUNETIO_TEST_DUMP_CQ_ERROR")) {
+                    expectDumpCqError<<<1, 1>>>(failed, remotes.back(), qps - 1, device_result);
+                } else if (std::getenv("NIXL_GPUNETIO_TEST_STANDARD_CQ_ERROR")) {
                     expectStandardFifoCqError<<<1, 1>>>(
                         failed, remotes.back(), qps - 1, device_result);
                 } else if (std::getenv("NIXL_GPUNETIO_TEST_FIFO_CQ_ERROR")) {
+                    if (!session_supported) {
+                        throw std::runtime_error("FIFO CQ fault test requires readSession support");
+                    }
                     expectFifoCqError<<<1, 1>>>(failed, remotes.back(), device_result);
                 } else {
                     corruptRemoteKey<<<1, 1>>>(remotes.back());
@@ -1555,7 +1643,9 @@ main(int argc, char **argv) {
             check(cudaFree(source), "free source");
         }
         std::cout << "PASS " << source_type << " qps=" << qps
-                  << " scalar and CTA batch GET; data, guards and completion validated\n";
+                  << " standard GET; data, guards and completion validated"
+                  << (session_supported ? "; readSession tests passed\n" :
+                                          "; readSession unsupported\n");
         return 0;
     }
     catch (const std::exception &e) {

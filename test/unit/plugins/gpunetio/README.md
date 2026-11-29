@@ -95,13 +95,25 @@ ports; the GPU index is relative to `CUDA_VISIBLE_DEVICES`:
 The source type defaults to `DRAM`, and the reader GPU defaults to the owner
 GPU. The OOB interface must have an active IPv4 address inside the execution
 environment; an RDMA sysfs netdev name alone does not establish that address.
-The test requires the explicitly enabled DOCA 3.5+ device API. It prints a skip
-when the hardware requires MCST consistency, which this implementation reports
-as unsupported. Its same-host result covers component correctness.
+The test requires the explicitly enabled DOCA 3.5+ device API. It reports each
+QP's actual `need_mcst` capability and always runs the standard GET tests,
+including immediate GPU byte checks and Graph replay. On MCST-required QPs,
+only the unsupported `readSession` cases are omitted. Set
+`NIXL_GPUNETIO_TEST_REQUIRE_MCST=1` to require an actual MCST-capable test QP;
+a forced test policy cannot satisfy this assertion. Its same-host result covers
+component correctness.
+
+To inject a DUMP completion error, use an MCST-required QP and set
+`NIXL_GPUNETIO_TEST_DUMP_CQ_ERROR=1`, `NIXL_GPUNETIO_TEST_RETENTION=1`, and
+`NIXL_GPUNETIO_TEST_CQ_ERROR=1` with at least two QPs. This corrupts only the
+DUMP's local key, checks the successful READ prefix and failed DUMP, and verifies
+sticky failure and progress on an independent channel. Run it in a disposable
+process; failed resources are retained until process exit.
 
 Set `NIXL_GPUNETIO_TEST_LARGE=1` for one additional GET of
-`DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE + 64` bytes, with a full GPU byte check
-and 64-byte guards on each end. It allocates two additional VRAM buffers
+`DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE + 64` bytes, with immediate same-kernel
+checks around the chunk boundary, a full GPU byte check, and 64-byte guards on
+each end. It allocates two additional VRAM buffers
 (about 2 GiB total on DOCA 3.5), regardless of the small test's source type.
 This mode requires matching QP counts and cannot be combined with the peer-count
 mismatch mode. No large host mirror is allocated.
