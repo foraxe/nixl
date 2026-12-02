@@ -1,0 +1,27 @@
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_f6041d50dc3345 59,70-71,79,81-82,96,102-103,105,108,110,114,125,127,132-133,141,154-159
+  s_f4ecdc97fbe5c3::t_e1631f0adb42d4 160
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_750d76016bb2e7 171-174
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_f6041d50dc3345 231
+  s_f4ecdc97fbe5c3::t_750d76016bb2e7 117-119,121,160-182,220,222,258,262,264,418-445
+  s_f4ecdc97fbe5c3::t_d5d320d9ad6dc0 122-129,158,223-229,247-254,265-269,329-330
+  s_f4ecdc97fbe5c3::t_b0bf9c8bd00a6f 245-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "5a2e5cbd596917a61077876abfb11bc5b4b52569",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
