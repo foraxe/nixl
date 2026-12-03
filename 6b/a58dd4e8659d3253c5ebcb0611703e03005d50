@@ -1,0 +1,29 @@
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 20-24,26-30,32,48-50,54,63,70-71,74-75,81-92
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 8-9,12,15-16,19,24,29,31,52-53,67,69,73,75-76,81,92,120-121,207,267,271-272,278,282-283,289,299,302,305,307,334,343-345
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 57,59,62-63,65-66,72,77,115,126,233-234,239-240,245-246,251,263,266,323,327,334,342,355,360,363
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 95-98,110-113
+src/api/device/gpu/impl/gpunetio/device_gpunetio_compat.cuh
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 85
+src/api/device/gpu/impl/gpunetio/device_gpunetio_batch.cuh
+  s_f4ecdc97fbe5c3::t_edd994fe2639cf 54-58,104-107,113,117,123,201-202,254,388,401,404-426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "6ba58dd4e8659d3253c5ebcb0611703e03005d50",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
