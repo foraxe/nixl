@@ -1,0 +1,23 @@
+contrib/gpunetio_pd/INTEGRATED_RESULTS.md
+  s_f4ecdc97fbe5c3::t_62410cc84cfc73 6,41,51-54,105-107,119-121
+contrib/gpunetio_pd/README.md
+  s_f4ecdc97fbe5c3::t_7df4e48657cec9 3,9-14,16-19,48,61-69
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_4c28442ec8a306 53-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44cfb5b147da52b9c525329fae6c915559d57713",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
