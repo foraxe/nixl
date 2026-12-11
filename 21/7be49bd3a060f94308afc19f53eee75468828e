@@ -1,0 +1,21 @@
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_0c4ca96e61f1d0 55-58
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_54e6a3ebac85b3::t_7d000cafb1d4fe 66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "217be49bd3a060f94308afc19f53eee75468828e",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
