@@ -1,0 +1,19 @@
+src/plugins/gpunetio/gpunetio_utils.cpp
+  s_f4ecdc97fbe5c3::t_99aa2842cc31eb 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3f60491fb0f9b17a1a670a69059b2bbc09e01989",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
