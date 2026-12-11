@@ -1,0 +1,63 @@
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_54e6a3ebac85b3::t_7dabb48e5706f8 236-239
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_04593eed598dcc 2188-2192
+src/plugins/gpunetio/gpunetio_backend.h
+  s_54e6a3ebac85b3::t_2acbdba56dd750 49-67
+  s_54e6a3ebac85b3::t_c766c2ee9f0ff1 23,32
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_a11b64d0d2afcc 58-61
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_54e6a3ebac85b3::t_c40f503321e2a7 533,535
+  s_54e6a3ebac85b3::t_48e82386aa587d 355-356
+  s_54e6a3ebac85b3::t_e57284bbc9cb52 581-582
+  s_54e6a3ebac85b3::t_318e88d59fdb02 410
+  s_54e6a3ebac85b3::t_e0e91ed581153b 28-36
+  s_54e6a3ebac85b3::t_b5dfc3479b0bb0 57-60
+  s_54e6a3ebac85b3::t_a773813199f21d 250-254,256-261,264
+  s_54e6a3ebac85b3::t_71ae56e40dc182 350
+  s_54e6a3ebac85b3::t_db987dc71f06d1 405-409,411-416,425
+  s_54e6a3ebac85b3::t_472db1f9944ee0 320,326
+  s_54e6a3ebac85b3::t_067da88ccda28c 441-442
+  s_54e6a3ebac85b3::t_42c3524f99b207 482-483
+  s_54e6a3ebac85b3::t_9180b94a101547 507-508,516
+  s_54e6a3ebac85b3::t_2c575863098ee3 292-293,302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d8ae958e3fb1925b1e9805745fb4607dab851c3",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04593eed598dcc": 14,
+    "t_067da88ccda28c": 14,
+    "t_2acbdba56dd750": 14,
+    "t_2c575863098ee3": 14,
+    "t_318e88d59fdb02": 16,
+    "t_42c3524f99b207": 16,
+    "t_472db1f9944ee0": 14,
+    "t_48e82386aa587d": 14,
+    "t_57ae8bab9af4c9": 14,
+    "t_71ae56e40dc182": 14,
+    "t_7dabb48e5706f8": 16,
+    "t_9180b94a101547": 14,
+    "t_a11b64d0d2afcc": 14,
+    "t_a773813199f21d": 14,
+    "t_b5dfc3479b0bb0": 16,
+    "t_c40f503321e2a7": 14,
+    "t_c766c2ee9f0ff1": 14,
+    "t_db987dc71f06d1": 14,
+    "t_e0e91ed581153b": 14,
+    "t_e57284bbc9cb52": 14
+  }
+}
