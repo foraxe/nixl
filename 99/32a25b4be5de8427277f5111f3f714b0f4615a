@@ -1,0 +1,99 @@
+contrib/gpunetio_pd/replay.cpp
+  s_54e6a3ebac85b3::t_9e27325ead190d 212-214
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_b4cdc9ac425123 2642-2644
+  s_54e6a3ebac85b3::t_410db9de3a2c23 2338
+  s_54e6a3ebac85b3::t_cd29347291a016 2191
+  s_54e6a3ebac85b3::t_55fd87ac2330e0 2192
+  s_54e6a3ebac85b3::t_ec6f58cd282538 474-475
+  s_54e6a3ebac85b3::t_4ac490e8189d22 2193,2742-2759,2761-2774,2780-2791,2793-2813
+  s_54e6a3ebac85b3::t_2058cb2c954e1c 2187-2189
+  s_54e6a3ebac85b3::t_eeace4c98e0b90 2367,2371-2376,2383
+  s_54e6a3ebac85b3::t_f5bb6b0bf60dcc 2161-2162
+  s_54e6a3ebac85b3::t_e926a178dcc22e 2792
+  s_54e6a3ebac85b3::t_fa09a5fecbebd2 3035
+  s_54e6a3ebac85b3::t_b792ba6bd1cc3f 2235-2237,2239-2242
+  s_54e6a3ebac85b3::t_146d9aceff273c 2238,2320-2321
+  s_54e6a3ebac85b3::t_e013a51dd5fbf8 2741
+  s_54e6a3ebac85b3::t_7d889aac02a0e8 2194-2197
+  s_54e6a3ebac85b3::t_647cb0bb0200fa 2760,2775-2779
+  s_54e6a3ebac85b3::t_25159121db0262 2492
+  s_54e6a3ebac85b3::t_eb31f3898dbb3f 736-738
+  s_54e6a3ebac85b3::t_e4cace754752f2 3032-3034
+  s_54e6a3ebac85b3::t_a181c9f5292e64 2146-2151,2157-2160
+contrib/gpunetio_pd/README.md
+  s_54e6a3ebac85b3::t_ed59f515d612e8 57-58
+  s_54e6a3ebac85b3::t_4265aa39737608 59-60
+  s_54e6a3ebac85b3::t_b13655996d9ca9 61-62
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_54e6a3ebac85b3::t_7ea67dabc810d7 500
+  s_54e6a3ebac85b3::t_9d5e9b96b078b3 526-527,1110-1129
+  s_54e6a3ebac85b3::t_c7e5499587f1f2 528
+  s_54e6a3ebac85b3::t_72db282b5edc09 764-765
+  s_54e6a3ebac85b3::t_22b7af8c33e092 385-393,477-488,495-499,501-502,508-513
+  s_54e6a3ebac85b3::t_f33bb0a338ce1c 759-763,766,768
+  s_54e6a3ebac85b3::t_4b07f83d6a5907 489-494,503-507,514-525
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_a13fb84687c312 45-47
+  s_54e6a3ebac85b3::t_345b47c1a2696f 83-91
+  s_54e6a3ebac85b3::t_b7e4151cbbcb6b 42-44
+  s_54e6a3ebac85b3::t_7e35bdc876f7aa 48-53
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_54e6a3ebac85b3::t_f8cacdf73936d5 525-531
+  s_54e6a3ebac85b3::t_c3678188080350 293-302
+src/plugins/gpunetio/gpunetio_backend.h
+  s_54e6a3ebac85b3::t_1bfe3d64ed8e9e 273-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9932a25b4be5de8427277f5111f3f714b0f4615a",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_146d9aceff273c": 19,
+    "t_1bfe3d64ed8e9e": 19,
+    "t_2058cb2c954e1c": 23,
+    "t_22b7af8c33e092": 19,
+    "t_25159121db0262": 19,
+    "t_345b47c1a2696f": 23,
+    "t_410db9de3a2c23": 19,
+    "t_4265aa39737608": 23,
+    "t_4ac490e8189d22": 19,
+    "t_4b07f83d6a5907": 19,
+    "t_647cb0bb0200fa": 19,
+    "t_72db282b5edc09": 23,
+    "t_7d889aac02a0e8": 21,
+    "t_7e35bdc876f7aa": 23,
+    "t_7ea67dabc810d7": 19,
+    "t_9d5e9b96b078b3": 19,
+    "t_9e27325ead190d": 19,
+    "t_a13fb84687c312": 21,
+    "t_a181c9f5292e64": 23,
+    "t_b13655996d9ca9": 19,
+    "t_b4cdc9ac425123": 19,
+    "t_b792ba6bd1cc3f": 19,
+    "t_b7e4151cbbcb6b": 19,
+    "t_c3678188080350": 19,
+    "t_cd29347291a016": 19,
+    "t_e4cace754752f2": 23,
+    "t_e926a178dcc22e": 19,
+    "t_eb31f3898dbb3f": 19,
+    "t_ec6f58cd282538": 19,
+    "t_ed59f515d612e8": 21,
+    "t_eeace4c98e0b90": 19,
+    "t_f33bb0a338ce1c": 23,
+    "t_f5bb6b0bf60dcc": 19,
+    "t_f8cacdf73936d5": 19,
+    "t_fa09a5fecbebd2": 19
+  }
+}
