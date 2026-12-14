@@ -1,0 +1,57 @@
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_54e6a3ebac85b3::t_b2c0476b4ceb49 735-739
+  s_54e6a3ebac85b3::t_116ce7ebc19aa4 1154
+  s_54e6a3ebac85b3::t_ab383526478ef3 563,567-569
+  s_54e6a3ebac85b3::t_67a7337328a758 445,449-451
+  s_54e6a3ebac85b3::t_f148aabed3d1c8 506-510
+  s_54e6a3ebac85b3::t_fc8482619076c6 662,666-668
+  s_54e6a3ebac85b3::t_b28e1f72b5222b 35-71
+  s_54e6a3ebac85b3::t_59a45cb8ab7b5c 628-632
+src/plugins/gpunetio/gpunetio_backend.h
+  s_54e6a3ebac85b3::t_2cb89ac8193978 184-186
+  s_54e6a3ebac85b3::t_a7434cde018841 180-183
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_54e6a3ebac85b3::t_dd2125b2328323 336-343
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_c56dafcb65f687 456-463
+  s_54e6a3ebac85b3::t_338b61d7b1b44d 809-819
+  s_54e6a3ebac85b3::t_85055a45f0d095 2791-2792
+  s_54e6a3ebac85b3::t_2bd521b8558dbe 28
+  s_54e6a3ebac85b3::t_bf69a59c671b39 697-698
+  s_54e6a3ebac85b3::t_ccba55e2facd6e 2783-2790,2793
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "477e8b4e2a922db667ac30f215271277bf7f4f56",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_116ce7ebc19aa4": 39,
+    "t_2bd521b8558dbe": 39,
+    "t_2cb89ac8193978": 39,
+    "t_338b61d7b1b44d": 39,
+    "t_59a45cb8ab7b5c": 39,
+    "t_67a7337328a758": 39,
+    "t_85055a45f0d095": 39,
+    "t_a7434cde018841": 39,
+    "t_ab383526478ef3": 39,
+    "t_b28e1f72b5222b": 39,
+    "t_b2c0476b4ceb49": 39,
+    "t_bf69a59c671b39": 39,
+    "t_c56dafcb65f687": 39,
+    "t_ccba55e2facd6e": 39,
+    "t_dd2125b2328323": 39,
+    "t_f148aabed3d1c8": 39,
+    "t_fc8482619076c6": 39
+  }
+}
