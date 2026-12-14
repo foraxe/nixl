@@ -1,0 +1,118 @@
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_13a80a7c198ca6 122-123,127-133
+  s_54e6a3ebac85b3::t_32920a2a8bbc4d 124-126
+  s_54e6a3ebac85b3::t_43caa84b24a385 180-183
+  s_54e6a3ebac85b3::t_bfd5c47a3b5462 60
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_54e6a3ebac85b3::t_052bb04ceb0f62 90
+  s_54e6a3ebac85b3::t_82e8ba25574838 20
+  s_54e6a3ebac85b3::t_ef6001fd73a5f1 44-47
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_54e6a3ebac85b3::t_04929c0b3b1f47 66
+src/plugins/gpunetio/gpunetio_backend.h
+  s_54e6a3ebac85b3::t_c1c25a09056c92 157-159
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_54e6a3ebac85b3::t_3f4e9a4a20ae43 148
+  s_54e6a3ebac85b3::t_47995249c51a09 149-154
+  s_54e6a3ebac85b3::t_34fa583f70ceef 81-90,93-94
+  s_54e6a3ebac85b3::t_b762b9392d807a 91-92,95
+test/unit/plugins/gpunetio/nixl_gpunetio_device_put_test.cu
+  s_54e6a3ebac85b3::t_29283f81419e98 222
+  s_54e6a3ebac85b3::t_eb7b179c954cbb 193
+  s_54e6a3ebac85b3::t_b7a0b031cb7137 328-336
+  s_54e6a3ebac85b3::t_b48130233c7def 175,192,198,200,203
+  s_54e6a3ebac85b3::t_1aabbf75a14cd1 286-288,290-315,327,337-340
+  s_54e6a3ebac85b3::t_de1ac4e76fd702 228-231,233-247
+  s_54e6a3ebac85b3::t_b857c23d145994 20-21
+  s_54e6a3ebac85b3::t_80931ed8165cc4 275,278
+  s_54e6a3ebac85b3::t_03c6e1dbc3ac51 341-367,369-413,415-417
+  s_54e6a3ebac85b3::t_6f2e85228b9f6a 110-159
+  s_54e6a3ebac85b3::t_e2b31fab30735a 178,185,187
+  s_54e6a3ebac85b3::t_8a3dac29584406 262,264
+  s_54e6a3ebac85b3::t_063c5ebd79d3bc 285
+  s_54e6a3ebac85b3::t_8228d66f9a4665 316-318,320-326
+src/api/device/gpu/impl/gpunetio/device_gpunetio_compat.cuh
+  s_54e6a3ebac85b3::t_50759c6b6b7ba5 103-104,114
+  s_54e6a3ebac85b3::t_d7ec5022ec31d2 71
+  s_54e6a3ebac85b3::t_3f5cfb8b8d8855 113
+  s_54e6a3ebac85b3::t_b20472eecd49e7 58-63,66-70,78-81,85-100,105-112,115-122
+  s_54e6a3ebac85b3::t_9e516fef0d005c 82-84
+  s_54e6a3ebac85b3::t_f71b7654c02c15 72-77
+  s_54e6a3ebac85b3::t_a0d10c0eba7158 101-102
+src/plugins/gpunetio/verbs/verbs.cpp
+  s_54e6a3ebac85b3::t_dbdcacd84030c9 447-449
+  s_54e6a3ebac85b3::t_7a50492f0ac7fc 450,452-453
+  s_54e6a3ebac85b3::t_e2bedb62e3d345 362-363
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_54e6a3ebac85b3::t_6c25aab7e1ea90 227-229
+  s_54e6a3ebac85b3::t_d7fe312c7da21d 279
+  s_54e6a3ebac85b3::t_952b328d498025 223-224
+  s_54e6a3ebac85b3::t_a64a5a925881d3 66
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_cf79137b524dbc 462-494,497-498
+  s_54e6a3ebac85b3::t_2b836b8e0deb3a 1303
+  s_54e6a3ebac85b3::t_127bdbe44fa851 30
+  s_54e6a3ebac85b3::t_178b7be7e624dc 1292-1294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3df4aa3eff6c86ea53e58526e5f3f1e319b2bca0",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04929c0b3b1f47": 52,
+    "t_052bb04ceb0f62": 52,
+    "t_063c5ebd79d3bc": 53,
+    "t_127bdbe44fa851": 52,
+    "t_13a80a7c198ca6": 52,
+    "t_178b7be7e624dc": 53,
+    "t_1aabbf75a14cd1": 52,
+    "t_29283f81419e98": 53,
+    "t_2b836b8e0deb3a": 52,
+    "t_32920a2a8bbc4d": 53,
+    "t_34fa583f70ceef": 52,
+    "t_3f4e9a4a20ae43": 52,
+    "t_3f5cfb8b8d8855": 53,
+    "t_43caa84b24a385": 52,
+    "t_47995249c51a09": 52,
+    "t_50759c6b6b7ba5": 53,
+    "t_6c25aab7e1ea90": 52,
+    "t_6f2e85228b9f6a": 52,
+    "t_7a50492f0ac7fc": 52,
+    "t_80931ed8165cc4": 52,
+    "t_8228d66f9a4665": 52,
+    "t_82e8ba25574838": 52,
+    "t_8a3dac29584406": 52,
+    "t_952b328d498025": 52,
+    "t_9e516fef0d005c": 53,
+    "t_a0d10c0eba7158": 53,
+    "t_a64a5a925881d3": 52,
+    "t_b20472eecd49e7": 52,
+    "t_b48130233c7def": 52,
+    "t_b762b9392d807a": 52,
+    "t_b7a0b031cb7137": 53,
+    "t_b857c23d145994": 52,
+    "t_bfd5c47a3b5462": 53,
+    "t_c1c25a09056c92": 52,
+    "t_cf79137b524dbc": 52,
+    "t_d7ec5022ec31d2": 53,
+    "t_d7fe312c7da21d": 52,
+    "t_dbdcacd84030c9": 53,
+    "t_de1ac4e76fd702": 52,
+    "t_e2b31fab30735a": 53,
+    "t_e2bedb62e3d345": 52,
+    "t_eb7b179c954cbb": 53,
+    "t_ef6001fd73a5f1": 52,
+    "t_f71b7654c02c15": 53
+  }
+}
