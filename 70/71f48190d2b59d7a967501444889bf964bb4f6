@@ -1,0 +1,33 @@
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_4ff908b92cd172 123-124
+  s_f4ecdc97fbe5c3::t_dd24fb67ea7fd0 125-130
+  s_f4ecdc97fbe5c3::t_705996b6516906 60,64-65
+src/api/device/gpu/impl/gpunetio/device_gpunetio_batch.cuh
+  s_f4ecdc97fbe5c3::t_4ff908b92cd172 142
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_dd24fb67ea7fd0 80-81,96-105,144,150-152,166,173,194-228,237,243,309,359-363,470,492-496,500
+src/api/device/gpu/impl/gpunetio/device_gpunetio_compat.cuh
+  s_f4ecdc97fbe5c3::t_0d237b869dd82b 71-74,76
+test/unit/plugins/gpunetio/nixl_gpunetio_device_put_test.cu
+  s_f4ecdc97fbe5c3::t_1fd50be8bcdb0f 21,51-56,85-88,96,132-133,145-146,148,187-189,269,278-280,282-287,289-353,355-356,358,360-362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "7071f48190d2b59d7a967501444889bf964bb4f6",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4ff908b92cd172": 435,
+    "t_dd24fb67ea7fd0": 439
+  }
+}
