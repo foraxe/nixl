@@ -1,0 +1,1071 @@
+.ci/cidemo-init.sh
+  s_f4ecdc97fbe5c3::t_f1bcf149107361 14
+.ci/dockerfiles/Dockerfile.base
+  s_f4ecdc97fbe5c3::t_3cec7eba0f3fe8 79,100
+.ci/docs/ci-overview.md
+  s_f4ecdc97fbe5c3::t_71f809f635ab10 19,77-83,317,344,348,381-382
+.ci/jenkins/lib/build-matrix.yaml
+  s_f4ecdc97fbe5c3::t_3c4b89b1d47e8c 126-131
+.ci/jenkins/pipeline/Jenkinsfile.dispatcher
+  s_f4ecdc97fbe5c3::t_37afa964b49eec 279
+.ci/path-filters.yaml
+  s_f4ecdc97fbe5c3::t_be5cfe5656e0d9 11,14-17
+.github/workflows/fern-check.yml
+  s_f4ecdc97fbe5c3::t_70d25c0bd99a0b 8-11,15-18,37-51,59
+.github/workflows/store-checks.yml
+  s_f4ecdc97fbe5c3::t_52dcd5ddcfce23 1-133
+.gitignore
+  s_f4ecdc97fbe5c3::t_86cd55ca41fa30 30-34
+.gitlab/build.sh
+  s_f4ecdc97fbe5c3::t_66e2f8de9591a2 50-52,205-228,253-263,269-270,272-277,280,284,292-297,535,582-585,587
+.gitlab/test_cpp.sh
+  s_f4ecdc97fbe5c3::t_d8757c3d851dbd 29,134-151
+.gitlab/test_ep.sh
+  s_f4ecdc97fbe5c3::t_9eaa8457a9de4a 150-151
+.gitlab/test_nixlbench.sh
+  s_f4ecdc97fbe5c3::t_cc7b87053f68ba 74,83-92,125-148,249-253,264,270-271
+.gitlab/test_runtime_ep.sh
+  s_f4ecdc97fbe5c3::t_c21c7fa6b14e13 85-91
+.gitlab/test_store_smoke.sh
+  s_f4ecdc97fbe5c3::t_53225c364734ce 1-11
+CODEOWNERS
+  s_f4ecdc97fbe5c3::t_606d7b735dd254 20-22,57-59
+README.md
+  s_f4ecdc97fbe5c3::t_aaa4ca49e77ef0 19-20
+benchmark/kvbench/commands/nixlbench.py
+  s_f4ecdc97fbe5c3::t_45206f9cf50e30 16-17,276,280-284,286-287
+benchmark/kvbench/test/test_nixlbench_args.py
+  s_f4ecdc97fbe5c3::t_f20cadba062c35 50-79
+benchmark/nixlbench/README.md
+  s_f4ecdc97fbe5c3::t_27201c6efe71f1 330-332,653,901-905,908-914
+benchmark/nixlbench/contrib/Dockerfile
+  s_f4ecdc97fbe5c3::t_b15d11247bd620 111-114,116,193-194,289-308,355-358,363-368,379-390,394-398,421-422,424-428
+benchmark/nixlbench/src/kernels/nixlbench_device_launch.cu
+  s_f4ecdc97fbe5c3::t_dfc79d6240fb98 213-232,285-287
+benchmark/nixlbench/src/kernels/nixlbench_device_launch.cuh
+  s_f4ecdc97fbe5c3::t_b9e2bc9752e93b 52-65
+benchmark/nixlbench/src/runtime/asio_runtime.h
+  s_f4ecdc97fbe5c3::t_48f6f5e1e92e53 54-58,318,330-332,340
+benchmark/nixlbench/src/utils/utils.cpp
+  s_f4ecdc97fbe5c3::t_90bc8e22034461 264-282,414-418,463,537,550,578-579,1050-1054,1067-1071,1298-1299,1467-1468
+benchmark/nixlbench/src/utils/utils.h
+  s_f4ecdc97fbe5c3::t_448a4f727588f8 212,290
+benchmark/nixlbench/src/worker/nixl/nixl_worker.cpp
+  s_f4ecdc97fbe5c3::t_4907583f5ae87e 23,308,492-507,1405-1407,2357-2358,2363,2371-2375,2377-2379,2381,2383,2385,2528-2546,2735-2736,2740-2741,2743-2744,2756-2815,2819,2841,2867-2869,2890-2892,2899,2901,2956,2971
+benchmark/nixlbench/src/worker/nixl/nixl_worker.h
+  s_f4ecdc97fbe5c3::t_018d8f85c75973 29,109,111
+benchmark/nixlbench/src/worker/worker.cpp
+  s_f4ecdc97fbe5c3::t_3c810ad8c3c6e4 120-122
+benchmark/nixlbench/tests/asio_runtime_test.cpp
+  s_f4ecdc97fbe5c3::t_d19c0579306087 1-74
+benchmark/nixlbench/tests/meson.build
+  s_f4ecdc97fbe5c3::t_58423a653ce505 16
+contrib/Dockerfile
+  s_f4ecdc97fbe5c3::t_1132a46873d91a 151-152,209-212,214,325-344,478-481,486-491,554,613-614,616-619,621
+contrib/Dockerfile.manylinux
+  s_f4ecdc97fbe5c3::t_ed1e60800be7c2 94,200-218,356-357,359-361,363-364,377-378,389,391-393
+contrib/build-wheel.sh
+  s_f4ecdc97fbe5c3::t_cba39f0fbc3f59 105
+contrib/doca.env
+  s_f4ecdc97fbe5c3::t_f84ac89ea07bae 1-26
+docs/BackendGuide.md
+  s_f4ecdc97fbe5c3::t_40d6ae0b757457 49,51-53,187,192-196,264-267
+docs/nixl_store.md
+  s_f4ecdc97fbe5c3::t_8d85c399d5a576 1-80
+docs/python_api.md
+  s_f4ecdc97fbe5c3::t_1ad2bd3886cb88 65-85
+docs/tracing.md
+  s_f4ecdc97fbe5c3::t_23da03796c0b9b 10-14,29-30,32,36,44-54,59-62,68-85,99-109,131-136,163-172,178,183-185,196-205,226-227,233-234,243-262,266-291,295-311,318-327,330-373,377-379,385,388-393,409-428,439-469,480-482,509-511,567,580-581,589-598,612,620-624,629,634-635
+examples/python/README.md
+  s_f4ecdc97fbe5c3::t_c43c260de42535 33-34
+examples/python/basic_two_peers.py
+  s_f4ecdc97fbe5c3::t_727b53cc420c49 7,19-25,34-37,43-47,91-95,111-116,164
+fern/docs.yml
+  s_f4ecdc97fbe5c3::t_74dfd3ed5357a7 108-115,155-156,160-174
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_01_init.d2
+  s_f4ecdc97fbe5c3::t_9f725a1ccfded2 1-41
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_02_metadata.d2
+  s_f4ecdc97fbe5c3::t_2cd47bc41ac805 1-44
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_03_transfer.d2
+  s_f4ecdc97fbe5c3::t_967d81fc0cd89c 1-41
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_04_teardown.d2
+  s_f4ecdc97fbe5c3::t_db1dee3f4f5880 1-38
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_01_init.d2
+  s_f4ecdc97fbe5c3::t_f35b63c6025644 1-41
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_02_publish.d2
+  s_f4ecdc97fbe5c3::t_5c3235726a1f14 1-29
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_03_fetch.d2
+  s_f4ecdc97fbe5c3::t_8b00405b8c06ef 1-41
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_04_transfer.d2
+  s_f4ecdc97fbe5c3::t_60112e1f174def 1-44
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_05_invalidation.d2
+  s_f4ecdc97fbe5c3::t_fda891f42e43fb 1-35
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_01_init.d2
+  s_f4ecdc97fbe5c3::t_db2b1badb350e9 1-41
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_02_write.d2
+  s_f4ecdc97fbe5c3::t_799e86bd3b033f 1-35
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_03_read.d2
+  s_f4ecdc97fbe5c3::t_366656c94cacaa 1-35
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_04_verify.d2
+  s_f4ecdc97fbe5c3::t_402717e2ceb68b 1-38
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_01_init.d2
+  s_f4ecdc97fbe5c3::t_d2ce2c6203fc95 1-45
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_02_metadata.d2
+  s_f4ecdc97fbe5c3::t_fda9bba73d2a73 1-26
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_03_write.d2
+  s_f4ecdc97fbe5c3::t_5afd4f69d78536 1-47
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_04_read.d2
+  s_f4ecdc97fbe5c3::t_4896997ad4ec9d 1-47
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_pipeline_read.d2
+  s_f4ecdc97fbe5c3::t_1ac1fae383f2ef 1-46
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_pipeline_write.d2
+  s_f4ecdc97fbe5c3::t_da8bdb0a0a0ebd 1-46
+fern/docs/assets/diagrams/theme/common.d2
+  s_f4ecdc97fbe5c3::t_f007e933835213 1-136
+fern/docs/assets/diagrams/theme/dark.d2
+  s_f4ecdc97fbe5c3::t_13b7768f76c9aa 1-18
+fern/docs/assets/diagrams/theme/light.d2
+  s_f4ecdc97fbe5c3::t_6b4413b90b0330 1-18
+fern/docs/assets/figures/nixl-store/README.md
+  s_f4ecdc97fbe5c3::t_325ae93f7695e2 1-28
+fern/docs/assets/figures/nixl-store/clear-dark.svg
+  s_f4ecdc97fbe5c3::t_de0a297edcf692 1
+fern/docs/assets/figures/nixl-store/clear-light.svg
+  s_f4ecdc97fbe5c3::t_1dfa4fadcbac5d 1
+fern/docs/assets/figures/nixl-store/clear.d2
+  s_f4ecdc97fbe5c3::t_ae0f84a8ad599e 1-19
+fern/docs/assets/figures/nixl-store/failure-dark.svg
+  s_f4ecdc97fbe5c3::t_6bf33d4053a344 1
+fern/docs/assets/figures/nixl-store/failure-light.svg
+  s_f4ecdc97fbe5c3::t_6250c767bf6eec 1
+fern/docs/assets/figures/nixl-store/failure.d2
+  s_f4ecdc97fbe5c3::t_789fc72b90f69e 1-22
+fern/docs/assets/figures/nixl-store/get-dark.svg
+  s_f4ecdc97fbe5c3::t_34e98a11859376 1
+fern/docs/assets/figures/nixl-store/get-light.svg
+  s_f4ecdc97fbe5c3::t_206d166da737c2 1
+fern/docs/assets/figures/nixl-store/get.d2
+  s_f4ecdc97fbe5c3::t_5df7ada664cfdd 1-21
+fern/docs/assets/figures/nixl-store/initialization-dark.svg
+  s_f4ecdc97fbe5c3::t_b67a0ea70fc60f 1
+fern/docs/assets/figures/nixl-store/initialization-light.svg
+  s_f4ecdc97fbe5c3::t_8440dcc7b4fd49 1
+fern/docs/assets/figures/nixl-store/initialization.d2
+  s_f4ecdc97fbe5c3::t_acf13f815b6fdd 1-18
+fern/docs/assets/figures/nixl-store/put-dark.svg
+  s_f4ecdc97fbe5c3::t_c9713bde161c8f 1
+fern/docs/assets/figures/nixl-store/put-light.svg
+  s_f4ecdc97fbe5c3::t_8d615598976cdb 1
+fern/docs/assets/figures/nixl-store/put.d2
+  s_f4ecdc97fbe5c3::t_2b623e963f8e10 1-24
+fern/docs/assets/figures/nixl-store/render.sh
+  s_f4ecdc97fbe5c3::t_1caa30d88b49f8 1-16
+fern/docs/pages/development/contribution-guide.md
+  s_f4ecdc97fbe5c3::t_340d8e5a012f3c 81,84-85,88-89
+fern/docs/pages/development/nixl-store.md
+  s_f4ecdc97fbe5c3::t_c1ae4fec4cd282 1-265
+fern/docs/pages/examples/basic-transfer.md
+  s_f4ecdc97fbe5c3::t_08c48ce4db5370 1-99
+fern/docs/pages/examples/etcd-metadata-exchange.md
+  s_f4ecdc97fbe5c3::t_eed5ddc9007f2d 1-136
+fern/docs/pages/examples/gds-direct-storage.md
+  s_f4ecdc97fbe5c3::t_06ca793c9e07ac 1-92
+fern/docs/pages/examples/nixl-ep.md
+  s_f4ecdc97fbe5c3::t_e7643a72d83609 1-148
+fern/docs/pages/examples/remote-storage.md
+  s_f4ecdc97fbe5c3::t_bb603d4427c9ae 1-180
+fern/docs/pages/examples/telemetry-reader.md
+  s_f4ecdc97fbe5c3::t_86707d239a6633 1-54
+fern/docs/pages/user-guide/nixl-store/architecture.md
+  s_f4ecdc97fbe5c3::t_fd189dd88a5814 1-179
+fern/docs/pages/user-guide/nixl-store/index.md
+  s_f4ecdc97fbe5c3::t_ccedb3d5d87ccc 1-43
+fern/docs/pages/user-guide/nixl-store/quick-start.md
+  s_f4ecdc97fbe5c3::t_494f5ee08c2f27 1-69
+fern/fern.config.json
+  s_f4ecdc97fbe5c3::t_870bb17264f645 3
+fern/main.css
+  s_f4ecdc97fbe5c3::t_a34829be43df8e 240-241
+fern/scripts/generate_example_diagrams.sh
+  s_f4ecdc97fbe5c3::t_00f7dcf09431fc 1-26
+fern/scripts/generate_example_snippets.py
+  s_f4ecdc97fbe5c3::t_01c611b45cac71 1-140
+fern/scripts/prepare_docs.sh
+  s_f4ecdc97fbe5c3::t_030ebec4c54f3a 1-59
+meson.build
+  s_f4ecdc97fbe5c3::t_bdd8fc5cafb29d 588-589
+pyproject.toml
+  s_f4ecdc97fbe5c3::t_21396585c3f229 39
+runtime/ep/README.md
+  s_f4ecdc97fbe5c3::t_d7b1d89a1cf0e9 95-107,284-286,351-356
+runtime/ep/csrc/elastic/buffer.cpp
+  s_f4ecdc97fbe5c3::t_d722001955ff0f 31,39-42,71-79,82,102,126-127,318,466-485,501-502,505-521,523,531-552,577-578,581-583,664-679,693,705,715-716,755,782,850-854,858,872-874,878,884,922,934,1019-1022,1024-1025,1027-1034,1039,1059-1061,1068,1091,1123-1124
+runtime/ep/csrc/elastic/buffer.hpp
+  s_f4ecdc97fbe5c3::t_3391581e658373 28,36-38,106,113-122,127-129,153-154,175,178-193,201-202,204-205
+runtime/ep/csrc/kernels/elastic/adaptive/combine.hpp
+  s_f4ecdc97fbe5c3::t_eb5a35a4f27dc4 35,83,146,194
+runtime/ep/csrc/kernels/elastic/adaptive/dispatch.hpp
+  s_f4ecdc97fbe5c3::t_2868c87eba7cbe 44,56,60,66,84-85,148,174,206,241-242,262,288
+runtime/ep/python/buffers/elastic.py
+  s_f4ecdc97fbe5c3::t_162c2f222391d0 59-60,231-237,294,323-325,353,385-388,390,421-422,425,435,438,440,449,690-691,723-724,739-745,807-808
+runtime/ep/python/include/nixl_ep_v2/common/comm.cuh
+  s_f4ecdc97fbe5c3::t_a021a2e7178e3d 8,24-25,157-283
+runtime/ep/python/include/nixl_ep_v2/common/layout.cuh
+  s_f4ecdc97fbe5c3::t_0f35af8257a9c7 17,33-34,49-58,60,62-63,144-219,360-376
+runtime/ep/python/include/nixl_ep_v2/common/ptx.cuh
+  s_f4ecdc97fbe5c3::t_d4c669648706e2 165-182,247-252,279-288
+runtime/ep/python/include/nixl_ep_v2/common/topology.cuh
+  s_f4ecdc97fbe5c3::t_0076653ed2c365 211-213
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/combine.cuh
+  s_f4ecdc97fbe5c3::t_74e3bbe7543990 39,101-103,126,128-131,188-217,239-241,297-307,312-323,555-556
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/combine_reduce_epilogue.cuh
+  s_f4ecdc97fbe5c3::t_c07791bac8de19 31,66-67,83-87,116,119-162,200-221,234-237
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/dispatch.cuh
+  s_f4ecdc97fbe5c3::t_c45d333fea9743 7-8,24,30,55-56,113-114,124-138,141-162,171,218-276,289-298,302-308,314-318,363-383,387-388,390-440,449-450,672-673,682-686,697,700-739,741,787-841,1139-1145
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/dispatch_copy_epilogue.cuh
+  s_f4ecdc97fbe5c3::t_e4fb4a6487cdfc 36-37,63,76-78
+runtime/ep/python/include/nixl_ep_v2/impls/combine_utils.cuh
+  s_f4ecdc97fbe5c3::t_6fd83fdeeccac2 42,53,120-122,124-126,129-156
+runtime/ep/tests/elastic/test_elastic_ep.py
+  s_f4ecdc97fbe5c3::t_79727a292a8b03 39,820,822,832-839,845,850-868,870-874,876-880,882,922,984,986-987,989-992,1474
+runtime/ep/tests/elastic/test_zero_copy.py
+  s_f4ecdc97fbe5c3::t_918622735e687f 1-257
+runtime/store/.cargo/config.toml
+  s_f4ecdc97fbe5c3::t_e1b04b7d91a175 1-11
+runtime/store/.gitignore
+  s_f4ecdc97fbe5c3::t_615a8324b7b05b 1-10
+runtime/store/Cargo.lock
+  s_f4ecdc97fbe5c3::t_0896272443fdb8 1-1893
+runtime/store/Cargo.toml
+  s_f4ecdc97fbe5c3::t_922b36f20991d9 1-62
+runtime/store/LICENSE
+  s_f4ecdc97fbe5c3::t_1af8c675a7a338 1-201
+runtime/store/README.md
+  s_f4ecdc97fbe5c3::t_91bb941648159a 1-10
+runtime/store/bench/Cargo.toml
+  s_f4ecdc97fbe5c3::t_cf8aec9d8ac621 1-39
+runtime/store/bench/README.md
+  s_f4ecdc97fbe5c3::t_5a5f037c5725ab 1-174
+runtime/store/bench/examples/rpc_bench.rs
+  s_f4ecdc97fbe5c3::t_801614e4b62ec4 1-1249
+runtime/store/bench/initiator.sh
+  s_f4ecdc97fbe5c3::t_12e1ec045e6783 1-40
+runtime/store/bench/params.sh
+  s_f4ecdc97fbe5c3::t_f290d7d6352e0d 1-56
+runtime/store/bench/src/main.rs
+  s_f4ecdc97fbe5c3::t_fb103ae5719152 1-246
+runtime/store/bench/target.sh
+  s_f4ecdc97fbe5c3::t_31f886545cf58b 1-42
+runtime/store/crates/allocator/Cargo.toml
+  s_f4ecdc97fbe5c3::t_947cce792a32f8 1,16-22,24-31
+runtime/store/crates/allocator/src/lib.rs
+  s_f4ecdc97fbe5c3::t_1ef6a38a8b5404 1-1494
+runtime/store/crates/allocator/tests/allocator.rs
+  s_f4ecdc97fbe5c3::t_98ce05180c5971 1-1016
+runtime/store/crates/ipc/Cargo.toml
+  s_f4ecdc97fbe5c3::t_3b6709492a884f 1-35
+runtime/store/crates/ipc/src/attach.rs
+  s_f4ecdc97fbe5c3::t_65278b5f83ce05 1-1044
+runtime/store/crates/ipc/src/completion/connector.rs
+  s_f4ecdc97fbe5c3::t_8d8edf47c3c05b 1-1112
+runtime/store/crates/ipc/src/completion/copy.rs
+  s_f4ecdc97fbe5c3::t_1ca7495506c769 1-305
+runtime/store/crates/ipc/src/completion/handles.rs
+  s_f4ecdc97fbe5c3::t_c984944cf90d18 1-401
+runtime/store/crates/ipc/src/completion/layout.rs
+  s_f4ecdc97fbe5c3::t_85e3c9ed9e2714 1-330
+runtime/store/crates/ipc/src/completion/mod.rs
+  s_f4ecdc97fbe5c3::t_bccddabeebc953 1-64
+runtime/store/crates/ipc/src/completion/notify.rs
+  s_f4ecdc97fbe5c3::t_90157bd68eb57e 1-815
+runtime/store/crates/ipc/src/completion/outstanding.rs
+  s_f4ecdc97fbe5c3::t_f6548a789ae379 1-68
+runtime/store/crates/ipc/src/completion/peer.rs
+  s_f4ecdc97fbe5c3::t_2b613de66a08f6 1-301
+runtime/store/crates/ipc/src/completion/record.rs
+  s_f4ecdc97fbe5c3::t_fb45e6baadf4a9 1-474
+runtime/store/crates/ipc/src/frame.rs
+  s_f4ecdc97fbe5c3::t_ec313ed22a612d 1-732
+runtime/store/crates/ipc/src/lib.rs
+  s_f4ecdc97fbe5c3::t_87a4176b272020 1-32
+runtime/store/crates/ipc/src/liveness.rs
+  s_f4ecdc97fbe5c3::t_a32392cffa8451 1-482
+runtime/store/crates/ipc/src/memfd.rs
+  s_f4ecdc97fbe5c3::t_d117919a799522 1-300
+runtime/store/crates/ipc/src/session/channel.rs
+  s_f4ecdc97fbe5c3::t_3ca1973478186d 1-664
+runtime/store/crates/ipc/src/session/message.rs
+  s_f4ecdc97fbe5c3::t_afae1848ff7fec 1-428
+runtime/store/crates/ipc/src/session/mod.rs
+  s_f4ecdc97fbe5c3::t_67e0f370944370 1-52
+runtime/store/crates/ipc/tests/attach.rs
+  s_f4ecdc97fbe5c3::t_5d1f9b988271d1 1-262
+runtime/store/crates/ipc/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_2f705eac37fa01 1-61
+runtime/store/crates/ipc/tests/completion_notifications.rs
+  s_f4ecdc97fbe5c3::t_99ecf8337a27f9 1-296
+runtime/store/crates/ipc/tests/memfd.rs
+  s_f4ecdc97fbe5c3::t_9ec548e666e3df 1-272
+runtime/store/crates/ipc/tests/session.rs
+  s_f4ecdc97fbe5c3::t_75a0b007d1fbe3 1-138
+runtime/store/crates/ipc/tests/shared_records.rs
+  s_f4ecdc97fbe5c3::t_be0fbaad042f5b 1-989
+runtime/store/crates/ipc/tests/support/inherit.rs
+  s_f4ecdc97fbe5c3::t_147f05e74c26f9 1-63
+runtime/store/crates/ipc/tests/support/record_connector.rs
+  s_f4ecdc97fbe5c3::t_d7cf7cf53c9b55 1-104
+runtime/store/crates/logging/Cargo.toml
+  s_f4ecdc97fbe5c3::t_ae8daff8db816c 1-17
+runtime/store/crates/logging/src/lib.rs
+  s_f4ecdc97fbe5c3::t_0e7bba38db0d1a 1-41
+runtime/store/crates/logging/tests/abort_on_panic.rs
+  s_f4ecdc97fbe5c3::t_d1df81a96268b6 1-30
+runtime/store/crates/manager/Cargo.toml
+  s_f4ecdc97fbe5c3::t_950dd679fdae00 1-41
+runtime/store/crates/manager/src/business.rs
+  s_f4ecdc97fbe5c3::t_cb76716cf5215e 1-1025
+runtime/store/crates/manager/src/business/tests.rs
+  s_f4ecdc97fbe5c3::t_7ad28d4f275d48 1-708
+runtime/store/crates/manager/src/catalog.rs
+  s_f4ecdc97fbe5c3::t_ffbeffad566833 1-1037
+runtime/store/crates/manager/src/catalog/placement_tests.rs
+  s_f4ecdc97fbe5c3::t_2bf55d143ebce9 1-576
+runtime/store/crates/manager/src/catalog/registration_tests.rs
+  s_f4ecdc97fbe5c3::t_5f6edb223fe47e 1-565
+runtime/store/crates/manager/src/catalog/test_support.rs
+  s_f4ecdc97fbe5c3::t_11c1724e22b090 1-130
+runtime/store/crates/manager/src/clear_handler.rs
+  s_f4ecdc97fbe5c3::t_6b22e815b35daa 1-352
+runtime/store/crates/manager/src/clear_handler/tests.rs
+  s_f4ecdc97fbe5c3::t_1cb8531ec1a4c6 1-420
+runtime/store/crates/manager/src/lib.rs
+  s_f4ecdc97fbe5c3::t_eb1a2e442f5e67 1-23
+runtime/store/crates/manager/src/main.rs
+  s_f4ecdc97fbe5c3::t_80dbc9b40a6b92 1-136
+runtime/store/crates/manager/src/outbound.rs
+  s_f4ecdc97fbe5c3::t_7ae4dbb757b2b1 1-31
+runtime/store/crates/manager/src/placement.rs
+  s_f4ecdc97fbe5c3::t_756fe4f01ef7a5 1-150
+runtime/store/crates/manager/src/placement/tests.rs
+  s_f4ecdc97fbe5c3::t_86599369da645b 1-103
+runtime/store/crates/manager/src/rpc/mod.rs
+  s_f4ecdc97fbe5c3::t_4fe09bd31dc8c9 1-194
+runtime/store/crates/manager/src/rpc/tcp/config.rs
+  s_f4ecdc97fbe5c3::t_ae5b31a5db08bb 1-198
+runtime/store/crates/manager/src/rpc/tcp/mod.rs
+  s_f4ecdc97fbe5c3::t_78bea657a90cbd 1-696
+runtime/store/crates/manager/src/rpc/tcp/queues.rs
+  s_f4ecdc97fbe5c3::t_c407e2cc293693 1-1285
+runtime/store/crates/manager/src/rpc/tcp/transport.rs
+  s_f4ecdc97fbe5c3::t_6008340c6d88a9 1-434
+runtime/store/crates/manager/src/service.rs
+  s_f4ecdc97fbe5c3::t_10674f478a9fd9 1-1815
+runtime/store/crates/manager/src/service/tests.rs
+  s_f4ecdc97fbe5c3::t_b1bc1b1fcf60a8 1-3186
+runtime/store/crates/manager/src/slot_table.rs
+  s_f4ecdc97fbe5c3::t_6aebb75d31d601 1-2346
+runtime/store/crates/manager/src/slot_table/tests.rs
+  s_f4ecdc97fbe5c3::t_54daae8444ff3d 1-3473
+runtime/store/crates/manager/tests/business.rs
+  s_f4ecdc97fbe5c3::t_63d1fdbc827dcf 1-968
+runtime/store/crates/manager/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_02c5ba382a7255 1-4
+runtime/store/crates/manager/tests/common/tcp_rpc.rs
+  s_f4ecdc97fbe5c3::t_d32356d8d0b8c4 1-280
+runtime/store/crates/manager/tests/tcp_batching.rs
+  s_f4ecdc97fbe5c3::t_d9aa8a8debab19 1-203
+runtime/store/crates/manager/tests/tcp_binary.rs
+  s_f4ecdc97fbe5c3::t_14d38e20ad5d17 1-327
+runtime/store/crates/manager/tests/tcp_contracts.rs
+  s_f4ecdc97fbe5c3::t_6a39bc3aea6477 1-380
+runtime/store/crates/manager/tests/tcp_credits.rs
+  s_f4ecdc97fbe5c3::t_a60e74438a3335 1-367
+runtime/store/crates/manager/tests/tcp_flow.rs
+  s_f4ecdc97fbe5c3::t_32f603cda8e522 1-1439
+runtime/store/crates/manager/tests/tcp_frame_limits.rs
+  s_f4ecdc97fbe5c3::t_b13b993daaad4b 1-297
+runtime/store/crates/manager/tests/tcp_lifecycle.rs
+  s_f4ecdc97fbe5c3::t_99a12ef271550f 1-859
+runtime/store/crates/manager/tests/tcp_queues.rs
+  s_f4ecdc97fbe5c3::t_ccff4fd5bdb560 1-479
+runtime/store/crates/mirrored-ring/Cargo.toml
+  s_f4ecdc97fbe5c3::t_2f16e3d31b261d 1-19
+runtime/store/crates/mirrored-ring/src/lib.rs
+  s_f4ecdc97fbe5c3::t_d80a9fadbc5856 1-217
+runtime/store/crates/mirrored-ring/src/tests.rs
+  s_f4ecdc97fbe5c3::t_4d7be40b7dae7f 1-281
+runtime/store/crates/nsclient/Cargo.toml
+  s_f4ecdc97fbe5c3::t_a8c66935222ba1 1-51
+runtime/store/crates/nsclient/nsclient.example.toml
+  s_f4ecdc97fbe5c3::t_76c12628c2e22e 1-112
+runtime/store/crates/nsclient/src/config.rs
+  s_f4ecdc97fbe5c3::t_eaeb7df7237067 1-430
+runtime/store/crates/nsclient/src/core.rs
+  s_f4ecdc97fbe5c3::t_b5108bcb8a4c52 1-978
+runtime/store/crates/nsclient/src/domain.rs
+  s_f4ecdc97fbe5c3::t_42ec3d532fda21 1-174
+runtime/store/crates/nsclient/src/error.rs
+  s_f4ecdc97fbe5c3::t_c72379b33594e0 1-105
+runtime/store/crates/nsclient/src/frontend/core.rs
+  s_f4ecdc97fbe5c3::t_5d9c1f5a84eb11 1-629
+runtime/store/crates/nsclient/src/frontend/core_tests.rs
+  s_f4ecdc97fbe5c3::t_3272dfb9fa9bdb 1-998
+runtime/store/crates/nsclient/src/frontend/driver.rs
+  s_f4ecdc97fbe5c3::t_adccf02114d1d3 1-462
+runtime/store/crates/nsclient/src/frontend/driver_tests.rs
+  s_f4ecdc97fbe5c3::t_30db89b099c3bc 1-949
+runtime/store/crates/nsclient/src/frontend/listener.rs
+  s_f4ecdc97fbe5c3::t_e70c30e51f3da9 1-486
+runtime/store/crates/nsclient/src/frontend/listener/accept.rs
+  s_f4ecdc97fbe5c3::t_279041a11bbda7 1-137
+runtime/store/crates/nsclient/src/frontend/listener/connection.rs
+  s_f4ecdc97fbe5c3::t_9500e0f709e794 1-197
+runtime/store/crates/nsclient/src/frontend/listener_tests.rs
+  s_f4ecdc97fbe5c3::t_5f54d7e37e8a83 1-832
+runtime/store/crates/nsclient/src/frontend/mapping.rs
+  s_f4ecdc97fbe5c3::t_bc440906d3daaa 1-807
+runtime/store/crates/nsclient/src/frontend/mod.rs
+  s_f4ecdc97fbe5c3::t_af3de2ed3fe462 1-40
+runtime/store/crates/nsclient/src/frontend/replies.rs
+  s_f4ecdc97fbe5c3::t_7d670c3fbb74a1 1-106
+runtime/store/crates/nsclient/src/frontend/stop.rs
+  s_f4ecdc97fbe5c3::t_ee81b7bc6a16cd 1-49
+runtime/store/crates/nsclient/src/frontend/test_harness.rs
+  s_f4ecdc97fbe5c3::t_58bd9fa2a63be5 1-298
+runtime/store/crates/nsclient/src/identity.rs
+  s_f4ecdc97fbe5c3::t_3d1f0d45c1fd63 1-21
+runtime/store/crates/nsclient/src/layout.rs
+  s_f4ecdc97fbe5c3::t_7dc82b3f0ab514 1-88
+runtime/store/crates/nsclient/src/lib.rs
+  s_f4ecdc97fbe5c3::t_ce50b2b260417d 1-34
+runtime/store/crates/nsclient/src/local_slots.rs
+  s_f4ecdc97fbe5c3::t_0b43c2a391989c 1-786
+runtime/store/crates/nsclient/src/main.rs
+  s_f4ecdc97fbe5c3::t_2fa5694edfd151 1-463
+runtime/store/crates/nsclient/src/manager_connection.rs
+  s_f4ecdc97fbe5c3::t_973d4890d61b87 1-991
+runtime/store/crates/nsclient/src/memory.rs
+  s_f4ecdc97fbe5c3::t_9e70d6e2a05773 1-318
+runtime/store/crates/nsclient/src/metadata.rs
+  s_f4ecdc97fbe5c3::t_6e411e97848b87 1-38
+runtime/store/crates/nsclient/src/orchestration/admission.rs
+  s_f4ecdc97fbe5c3::t_dd23205dcabff6 1-389
+runtime/store/crates/nsclient/src/orchestration/clear.rs
+  s_f4ecdc97fbe5c3::t_85d66dc0b8922b 1-140
+runtime/store/crates/nsclient/src/orchestration/config.rs
+  s_f4ecdc97fbe5c3::t_d34a5bf21f1135 1-143
+runtime/store/crates/nsclient/src/orchestration/get.rs
+  s_f4ecdc97fbe5c3::t_0f7d81e91ed249 1-700
+runtime/store/crates/nsclient/src/orchestration/mod.rs
+  s_f4ecdc97fbe5c3::t_5b1c1ec388786e 1-68
+runtime/store/crates/nsclient/src/orchestration/model.rs
+  s_f4ecdc97fbe5c3::t_dc0830c36638ff 1-121
+runtime/store/crates/nsclient/src/orchestration/nixl_backend.rs
+  s_f4ecdc97fbe5c3::t_8b4069a499afae 1-454
+runtime/store/crates/nsclient/src/orchestration/orchestrator.rs
+  s_f4ecdc97fbe5c3::t_e28140e74f51cf 1-445
+runtime/store/crates/nsclient/src/orchestration/orchestrator_tests.rs
+  s_f4ecdc97fbe5c3::t_d9890e092f6805 1-942
+runtime/store/crates/nsclient/src/orchestration/peer_cache.rs
+  s_f4ecdc97fbe5c3::t_9a8b2eeb88e06e 1-274
+runtime/store/crates/nsclient/src/orchestration/ports.rs
+  s_f4ecdc97fbe5c3::t_a7a40a7b2c90d7 1-225
+runtime/store/crates/nsclient/src/orchestration/put.rs
+  s_f4ecdc97fbe5c3::t_055c0dc8a4a935 1-2333
+runtime/store/crates/nsclient/src/orchestration/router.rs
+  s_f4ecdc97fbe5c3::t_c6cb9193e167f4 1-375
+runtime/store/crates/nsclient/src/orchestration/shard.rs
+  s_f4ecdc97fbe5c3::t_282337a9d97b48 1-1541
+runtime/store/crates/nsclient/src/orchestration/size_query.rs
+  s_f4ecdc97fbe5c3::t_61ab01ced9caac 1-147
+runtime/store/crates/nsclient/src/orchestration/staging.rs
+  s_f4ecdc97fbe5c3::t_c85f41567bfbbe 1-589
+runtime/store/crates/nsclient/src/orchestration/step.rs
+  s_f4ecdc97fbe5c3::t_b4b5c5071a218c 1-306
+runtime/store/crates/nsclient/src/orchestration/test_support.rs
+  s_f4ecdc97fbe5c3::t_350c101bbaade0 1-596
+runtime/store/crates/nsclient/src/orchestration/transfer.rs
+  s_f4ecdc97fbe5c3::t_90d505f782c4d5 1-696
+runtime/store/crates/nsclient/src/orchestration/validation.rs
+  s_f4ecdc97fbe5c3::t_5a2cbbf67b507a 1-209
+runtime/store/crates/nsclient/src/registration.rs
+  s_f4ecdc97fbe5c3::t_321a536fbe9ff0 1-330
+runtime/store/crates/nsclient/src/rpc.rs
+  s_f4ecdc97fbe5c3::t_5560b90b6d32db 1-1753
+runtime/store/crates/nsclient/src/settings.rs
+  s_f4ecdc97fbe5c3::t_28beeed525ccb9 1-1220
+runtime/store/crates/nsclient/tests/binary.rs
+  s_f4ecdc97fbe5c3::t_a2f45f13d4e7ef 1-496
+runtime/store/crates/nsclient/tests/binary/batches.rs
+  s_f4ecdc97fbe5c3::t_27de21536ff1e2 1-629
+runtime/store/crates/nsclient/tests/binary/callbacks.rs
+  s_f4ecdc97fbe5c3::t_e7ba181fd2938c 1-506
+runtime/store/crates/nsclient/tests/business_integration.rs
+  s_f4ecdc97fbe5c3::t_a4b7952cdcd14e 1-1129
+runtime/store/crates/nsclient/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_b7421d38000383 1-235
+runtime/store/crates/nsclient/tests/common/rpc.rs
+  s_f4ecdc97fbe5c3::t_ceaadd52b0555c 1-422
+runtime/store/crates/nsclient/tests/common/rpc_admission.rs
+  s_f4ecdc97fbe5c3::t_b8328e10a3c6c5 1-440
+runtime/store/crates/nsclient/tests/config.rs
+  s_f4ecdc97fbe5c3::t_92402763eff99d 1-1093
+runtime/store/crates/nsclient/tests/domain.rs
+  s_f4ecdc97fbe5c3::t_0fe59cf456b708 1-145
+runtime/store/crates/nsclient/tests/manager_connection.rs
+  s_f4ecdc97fbe5c3::t_f44f6876a0d2d7 1-881
+runtime/store/crates/nsclient/tests/memory_registration.rs
+  s_f4ecdc97fbe5c3::t_b67ddbb9b796e2 1-42
+runtime/store/crates/nsclient/tests/properties.rs
+  s_f4ecdc97fbe5c3::t_6e530295b54f54 1-311
+runtime/store/crates/nsclient/tests/rpc.rs
+  s_f4ecdc97fbe5c3::t_55f72b8dfb6ed7 1-528
+runtime/store/crates/nsclient/tests/rpc_disconnect.rs
+  s_f4ecdc97fbe5c3::t_3a7b5bdfff672f 1-487
+runtime/store/crates/nsclient/tests/rpc_frame_limits.rs
+  s_f4ecdc97fbe5c3::t_ce63fa8c1cc5d1 1-213
+runtime/store/crates/nsclient/tests/rpc_incoming.rs
+  s_f4ecdc97fbe5c3::t_b6e6132e09e5fa 1-648
+runtime/store/crates/nsclient/tests/rpc_lifecycle.rs
+  s_f4ecdc97fbe5c3::t_6f797f8d7a30cb 1-644
+runtime/store/crates/nsclient/tests/rpc_manager.rs
+  s_f4ecdc97fbe5c3::t_4e4cd26e73b22f 1-382
+runtime/store/crates/nsclient/tests/rpc_outbound.rs
+  s_f4ecdc97fbe5c3::t_75e848e901449b 1-975
+runtime/store/crates/nsclient/tests/rpc_scheduler.rs
+  s_f4ecdc97fbe5c3::t_a7b3cfc47ee27e 1-218
+runtime/store/crates/nsclient/tests/rpc_teardown.rs
+  s_f4ecdc97fbe5c3::t_1903afaf87345e 1-484
+runtime/store/crates/nsclient/tests/startup.rs
+  s_f4ecdc97fbe5c3::t_3e2bf00180dbf8 1-266
+runtime/store/crates/nsclient/tests/transfer_backend.rs
+  s_f4ecdc97fbe5c3::t_23d8f1f14c4f4a 1-202
+runtime/store/crates/nsconnector-test-peer/Cargo.toml
+  s_f4ecdc97fbe5c3::t_661b11de91579a 1-17
+runtime/store/crates/nsconnector-test-peer/src/faults.rs
+  s_f4ecdc97fbe5c3::t_6ec9d029e02289 1-181
+runtime/store/crates/nsconnector-test-peer/src/main.rs
+  s_f4ecdc97fbe5c3::t_b22cf5c9fc4f77 1-257
+runtime/store/crates/nsconnector-test-peer/src/store.rs
+  s_f4ecdc97fbe5c3::t_e8d45bbea3a009 1-426
+runtime/store/crates/nsconnector/Cargo.toml
+  s_f4ecdc97fbe5c3::t_393b4659df6653 1-34
+runtime/store/crates/nsconnector/src/batch.rs
+  s_f4ecdc97fbe5c3::t_e22221ac4cd671 1-243
+runtime/store/crates/nsconnector/src/buffer.rs
+  s_f4ecdc97fbe5c3::t_26388acfd47a8a 1-32
+runtime/store/crates/nsconnector/src/config.rs
+  s_f4ecdc97fbe5c3::t_5317a2a4413c65 1-63
+runtime/store/crates/nsconnector/src/copy.rs
+  s_f4ecdc97fbe5c3::t_95fd47d7427268 1-260
+runtime/store/crates/nsconnector/src/copy/test_hooks.rs
+  s_f4ecdc97fbe5c3::t_38b3723f8ee54b 1-74
+runtime/store/crates/nsconnector/src/lib.rs
+  s_f4ecdc97fbe5c3::t_86c3779952f9ce 1-30
+runtime/store/crates/nsconnector/src/operation.rs
+  s_f4ecdc97fbe5c3::t_78c6fca3a64f85 1-106
+runtime/store/crates/nsconnector/src/result.rs
+  s_f4ecdc97fbe5c3::t_923c9fdebd8e74 1-307
+runtime/store/crates/nsconnector/src/session.rs
+  s_f4ecdc97fbe5c3::t_e35b99aa7324d9 1-1506
+runtime/store/crates/nsconnector/src/session/process_tests.rs
+  s_f4ecdc97fbe5c3::t_ce82ec6f913020 1-1132
+runtime/store/crates/nsconnector/src/session/test_hooks.rs
+  s_f4ecdc97fbe5c3::t_93f6aaefd74c9c 1-87
+runtime/store/crates/nsconnector/src/transport.rs
+  s_f4ecdc97fbe5c3::t_07835dc757a8be 1-77
+runtime/store/crates/nsconnector/tests/batches.rs
+  s_f4ecdc97fbe5c3::t_c2b18c8f060a5b 1-483
+runtime/store/crates/nsconnector/tests/callbacks.rs
+  s_f4ecdc97fbe5c3::t_93d50063fe022e 1-378
+runtime/store/crates/nsconnector/tests/callbacks/rejections.rs
+  s_f4ecdc97fbe5c3::t_9fa25e9afc8c9d 1-308
+runtime/store/crates/nsconnector/tests/callbacks/waits.rs
+  s_f4ecdc97fbe5c3::t_033e2c13a4f464 1-259
+runtime/store/crates/nsconnector/tests/common/disposable.rs
+  s_f4ecdc97fbe5c3::t_ef338466ce024c 1-33
+runtime/store/crates/nsconnector/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_b0d2f9064203c2 1-102
+runtime/store/crates/nsconnector/tests/session.rs
+  s_f4ecdc97fbe5c3::t_4bc92c920ef3c7 1-546
+runtime/store/crates/nsconnector/tests/values.rs
+  s_f4ecdc97fbe5c3::t_a30dccde1a5da6 1-379
+runtime/store/crates/python-bindings/Cargo.toml
+  s_f4ecdc97fbe5c3::t_318d51852c15c9 1-22
+runtime/store/crates/python-bindings/README.md
+  s_f4ecdc97fbe5c3::t_4669f4516dc2b3 1-262
+runtime/store/crates/python-bindings/build.rs
+  s_f4ecdc97fbe5c3::t_70ade2cebfa5cf 1-8
+runtime/store/crates/python-bindings/src/batch.rs
+  s_f4ecdc97fbe5c3::t_9201104e0234b8 1-144
+runtime/store/crates/python-bindings/src/buffer.rs
+  s_f4ecdc97fbe5c3::t_4d32ec8188b1d7 1-295
+runtime/store/crates/python-bindings/src/callback.rs
+  s_f4ecdc97fbe5c3::t_cac98a0861b59d 1-123
+runtime/store/crates/python-bindings/src/connector.rs
+  s_f4ecdc97fbe5c3::t_08e26e53254804 1-221
+runtime/store/crates/python-bindings/src/future.rs
+  s_f4ecdc97fbe5c3::t_493bbccea56e20 1-112
+runtime/store/crates/python-bindings/src/lib.rs
+  s_f4ecdc97fbe5c3::t_5881fe264b0f1d 1-33
+runtime/store/crates/python-bindings/src/process.rs
+  s_f4ecdc97fbe5c3::t_4e0776943b3959 1-62
+runtime/store/crates/python-bindings/src/records.rs
+  s_f4ecdc97fbe5c3::t_b53332dc1c9a92 1-87
+runtime/store/crates/python-bindings/src/results.rs
+  s_f4ecdc97fbe5c3::t_0c72e791c565da 1-283
+runtime/store/crates/python-bindings/src/wait.rs
+  s_f4ecdc97fbe5c3::t_8130fdf5b6f331 1-34
+runtime/store/crates/rpc/Cargo.toml
+  s_f4ecdc97fbe5c3::t_ba0e4a1509c269 1-24
+runtime/store/crates/rpc/src/config.rs
+  s_f4ecdc97fbe5c3::t_3ea7ec1c634a92 1-127
+runtime/store/crates/rpc/src/credits.rs
+  s_f4ecdc97fbe5c3::t_f58994c3ddc9a0 1-143
+runtime/store/crates/rpc/src/framing.rs
+  s_f4ecdc97fbe5c3::t_28d0a312e1010a 1-969
+runtime/store/crates/rpc/src/lib.rs
+  s_f4ecdc97fbe5c3::t_0469d875f85362 1-35
+runtime/store/crates/rpc/src/protocol.rs
+  s_f4ecdc97fbe5c3::t_f7e1aae16e9bc8 1-176
+runtime/store/crates/rpc/src/send_queue.rs
+  s_f4ecdc97fbe5c3::t_42435ff27e837d 1-321
+runtime/store/crates/rpc/src/tcp.rs
+  s_f4ecdc97fbe5c3::t_b36c802833ac9a 1-128
+runtime/store/crates/rpc/tests/config.rs
+  s_f4ecdc97fbe5c3::t_06925761ea7203 1-95
+runtime/store/crates/rpc/tests/credits.rs
+  s_f4ecdc97fbe5c3::t_05ff8fa809470f 1-165
+runtime/store/crates/rpc/tests/framing.rs
+  s_f4ecdc97fbe5c3::t_dd62eb2f7d0618 1-775
+runtime/store/crates/rpc/tests/protocol.rs
+  s_f4ecdc97fbe5c3::t_fd8ac5ec80304e 1-435
+runtime/store/crates/types/Cargo.toml
+  s_f4ecdc97fbe5c3::t_9ae1e13a1d763f 1,16-22,24-34
+runtime/store/crates/types/build.rs
+  s_f4ecdc97fbe5c3::t_60dd3b56e05d56 1-19
+runtime/store/crates/types/proto/manager.proto
+  s_f4ecdc97fbe5c3::t_234e45ef9b01ba 1-591
+runtime/store/crates/types/src/api.rs
+  s_f4ecdc97fbe5c3::t_6cc80b08ddbeb8 1-100
+runtime/store/crates/types/src/completion.rs
+  s_f4ecdc97fbe5c3::t_9fe36cc618d54f 1-961
+runtime/store/crates/types/src/ids.rs
+  s_f4ecdc97fbe5c3::t_3bd827fbd356c5 1-533
+runtime/store/crates/types/src/internal.rs
+  s_f4ecdc97fbe5c3::t_f4657e6be2f7f9 1-28
+runtime/store/crates/types/src/ipc.rs
+  s_f4ecdc97fbe5c3::t_19f8f1288cc702 1-339
+runtime/store/crates/types/src/lib.rs
+  s_f4ecdc97fbe5c3::t_7a382daeb076bf 1-28
+runtime/store/crates/types/src/manager_rpc.rs
+  s_f4ecdc97fbe5c3::t_57f4a46adf5903 1-577
+runtime/store/crates/types/src/manager_rpc/messages.rs
+  s_f4ecdc97fbe5c3::t_bcab8e33f10b1c 1-1758
+runtime/store/crates/types/src/rpc.rs
+  s_f4ecdc97fbe5c3::t_4f5da19444c120 1-1401
+runtime/store/docs/catalog-readme.md
+  s_f4ecdc97fbe5c3::t_fdba38a7e9626c 1-169
+runtime/store/docs/catalog-verification.md
+  s_f4ecdc97fbe5c3::t_0c9635c6acf723 1-56
+runtime/store/docs/global-slot-allocation.md
+  s_f4ecdc97fbe5c3::t_299b8b7ccb3f2d 1-321
+runtime/store/docs/global-slot-table-readme.md
+  s_f4ecdc97fbe5c3::t_3d04b1f4a762d4 1-687
+runtime/store/docs/ipc-attach-handshake.md
+  s_f4ecdc97fbe5c3::t_aaff07479d22f8 1-288
+runtime/store/docs/ipc-session.md
+  s_f4ecdc97fbe5c3::t_b7b354abd2893d 1-154
+runtime/store/docs/ipc-shared-completion.md
+  s_f4ecdc97fbe5c3::t_f48792ce7c14d1 1-458
+runtime/store/docs/ipc-shared-memory.md
+  s_f4ecdc97fbe5c3::t_203a6e7a8257d2 1-140
+runtime/store/docs/manager-capacity-integration.md
+  s_f4ecdc97fbe5c3::t_f27446b9939466 1-82
+runtime/store/docs/manager-rpc-readme.md
+  s_f4ecdc97fbe5c3::t_ca30a57c5fe81e 1-662
+runtime/store/docs/mirrored-ring.md
+  s_f4ecdc97fbe5c3::t_23b87688617118 1-73
+runtime/store/docs/nsclient-core-readme.md
+  s_f4ecdc97fbe5c3::t_57412f02009f52 1-131
+runtime/store/docs/nsclient-core-state-design.md
+  s_f4ecdc97fbe5c3::t_37b7a229026708 1-733
+runtime/store/docs/nsclient-ipc-frontend.md
+  s_f4ecdc97fbe5c3::t_9eb9e26461584b 1-680
+runtime/store/docs/nsclient-transfer-orchestration.md
+  s_f4ecdc97fbe5c3::t_30d1ba667e4989 1-629
+runtime/store/docs/nsconnector-lifecycle.md
+  s_f4ecdc97fbe5c3::t_19e6feae544c02 1-540
+runtime/store/docs/nsconnector-operations.md
+  s_f4ecdc97fbe5c3::t_7d319093f29bc6 1-536
+runtime/store/docs/nsconnector-readme.md
+  s_f4ecdc97fbe5c3::t_cb226e247315fc 1-195
+runtime/store/docs/python-bindings-design.md
+  s_f4ecdc97fbe5c3::t_268c2e3537dd36 1-732
+runtime/store/docs/python-bindings.md
+  s_f4ecdc97fbe5c3::t_731108f89926fd 1-221
+runtime/store/pyproject.toml
+  s_f4ecdc97fbe5c3::t_30135f7e7ab5fc 1-30
+runtime/store/python/conftest.py
+  s_f4ecdc97fbe5c3::t_65f87146b5b12b 1-64
+runtime/store/python/e2e/_nixl_runtime.py
+  s_f4ecdc97fbe5c3::t_9ef2a9f86e420f 1-18
+runtime/store/python/e2e/conftest.py
+  s_f4ecdc97fbe5c3::t_704474f67d3406 1-104
+runtime/store/python/e2e/test_batches.py
+  s_f4ecdc97fbe5c3::t_c211e9384cc3d2 1-162
+runtime/store/python/e2e/test_callbacks.py
+  s_f4ecdc97fbe5c3::t_39071562453d9a 1-118
+runtime/store/python/e2e/test_data.py
+  s_f4ecdc97fbe5c3::t_aa2dca9010a1bd 1-152
+runtime/store/python/e2e/test_documentation.py
+  s_f4ecdc97fbe5c3::t_96a67609c214f6 1-15
+runtime/store/python/e2e/test_metadata.py
+  s_f4ecdc97fbe5c3::t_e6a8c0af591944 1-95
+runtime/store/python/e2e/test_runtime.py
+  s_f4ecdc97fbe5c3::t_414e09a9d7aeea 1-46
+runtime/store/python/e2e/two_node.py
+  s_f4ecdc97fbe5c3::t_68fb2895a411f2 1-332
+runtime/store/python/nixl_store/__init__.py
+  s_f4ecdc97fbe5c3::t_0e011c77416937 1-44
+runtime/store/python/nixl_store/__init__.pyi
+  s_f4ecdc97fbe5c3::t_af94a840d1b3f8 1-19
+runtime/store/python/nixl_store/_asyncio.py
+  s_f4ecdc97fbe5c3::t_42a90f583efe0e 1-25
+runtime/store/python/nixl_store/_callback.py
+  s_f4ecdc97fbe5c3::t_cbd719eebb2bc5 1-63
+runtime/store/python/nixl_store/_native.pyi
+  s_f4ecdc97fbe5c3::t_6b36ea96bd46f1 1-191
+runtime/store/python/requirements-dev.txt
+  s_f4ecdc97fbe5c3::t_90b7517f0ef9d2 1-7
+runtime/store/python/tests/__init__.py
+  s_f4ecdc97fbe5c3::t_1c436e5bba2785 1-3
+runtime/store/python/tests/conftest.py
+  s_f4ecdc97fbe5c3::t_d518e3feb7955e 1-94
+runtime/store/python/tests/native_failure_cases.py
+  s_f4ecdc97fbe5c3::t_42fd73c9cfc165 1-136
+runtime/store/python/tests/test_asyncio.py
+  s_f4ecdc97fbe5c3::t_2ff994b5b9ec96 1-169
+runtime/store/python/tests/test_batch_callbacks.py
+  s_f4ecdc97fbe5c3::t_0307b8d1737f30 1-283
+runtime/store/python/tests/test_buffer_writes.py
+  s_f4ecdc97fbe5c3::t_65b51daf584c39 1-334
+runtime/store/python/tests/test_buffers.py
+  s_f4ecdc97fbe5c3::t_991e8c7ec0773d 1-331
+runtime/store/python/tests/test_callback_validation.py
+  s_f4ecdc97fbe5c3::t_346ba7f2de3041 1-285
+runtime/store/python/tests/test_callbacks.py
+  s_f4ecdc97fbe5c3::t_519f28c814c730 1-348
+runtime/store/python/tests/test_data_batches.py
+  s_f4ecdc97fbe5c3::t_093817b911649e 1-290
+runtime/store/python/tests/test_harness.py
+  s_f4ecdc97fbe5c3::t_ad24c25a3d028b 1-110
+runtime/store/python/tests/test_metadata.py
+  s_f4ecdc97fbe5c3::t_206d7d06b7127d 1-124
+runtime/store/python/tests/test_metadata_batches.py
+  s_f4ecdc97fbe5c3::t_1fbb410b7565c3 1-166
+runtime/store/python/tests/test_msrv_runner.py
+  s_f4ecdc97fbe5c3::t_42a6009805fab9 1-735
+runtime/store/python/tests/test_native_failures.py
+  s_f4ecdc97fbe5c3::t_628e75b87f8566 1-100
+runtime/store/python/tests/test_registered_copy.py
+  s_f4ecdc97fbe5c3::t_976c25cfb71c8d 1-272
+runtime/store/python/tests/test_wheel.py
+  s_f4ecdc97fbe5c3::t_8f533026c2d80b 1-142
+runtime/store/python/tests/test_writes.py
+  s_f4ecdc97fbe5c3::t_82c6ec1ab4cb06 1-73
+runtime/store/python/typecheck_cases.py
+  s_f4ecdc97fbe5c3::t_0e56438e4e97e5 1-81
+runtime/store/python/verify_wheel.py
+  s_f4ecdc97fbe5c3::t_a77f56fdb763c8 1-172
+runtime/store/rust-toolchain.toml
+  s_f4ecdc97fbe5c3::t_32cb48ff65b90e 1-7
+runtime/store/scripts/test-native-smoke.sh
+  s_f4ecdc97fbe5c3::t_12621bcbcd28ab 1-57
+runtime/store/scripts/test-python-bindings.sh
+  s_f4ecdc97fbe5c3::t_a7542edecdca0e 1-23
+runtime/store/scripts/test-python-e2e.sh
+  s_f4ecdc97fbe5c3::t_d6419bf0e7fbfe 1-22
+runtime/store/scripts/test-python-msrv.sh
+  s_f4ecdc97fbe5c3::t_3839177c3695c5 1-153
+skills/nixl-docs/BENCHMARK.md
+  s_f4ecdc97fbe5c3::t_a6b3e05d791825 13-15,22-23,34-38,54-61,74,82-88,98,105
+skills/nixl-docs/SKILL.md
+  s_f4ecdc97fbe5c3::t_b831f2279ccea8 43-44,75-77,92,187,189
+skills/nixl-docs/skill-card.md
+  s_f4ecdc97fbe5c3::t_f911c58ebfbb8e 10,12,28,31-36,38-40,44-45,47,55,58-75,77,79-83,89,95-102,106-108,115,118
+skills/nixl-docs/skill.oms.sig
+  s_f4ecdc97fbe5c3::t_a8a55d3d63053b 1
+src/api/cpp/backend/backend_engine.h
+  s_f4ecdc97fbe5c3::t_b540a84915d16e 144-170
+src/api/cpp/nixl.h
+  s_f4ecdc97fbe5c3::t_80be489698e1c8 97-108,137-140,257-259,283,311,390-392,567-569
+src/api/cpp/nixl_types.h
+  s_f4ecdc97fbe5c3::t_7b776dce405981 21,82-116,129-155,231-233,235,309-314
+src/api/python/_api.py
+  s_f4ecdc97fbe5c3::t_9d213f32684e65 416-436,517-519,665,768-769,911,920,933-938,955-958,1003,1011,1016,1079,1104
+src/bindings/python/nixl_bindings.cpp
+  s_f4ecdc97fbe5c3::t_32e2370c93c340 647-662
+src/core/agent_data.h
+  s_f4ecdc97fbe5c3::t_d44534cabe3dca 20,25,68-69,72,105,108-116,119-122
+src/core/backend_ids.h
+  s_f4ecdc97fbe5c3::t_ee70e4be4c6b2d 1-65
+src/core/meson.build
+  s_f4ecdc97fbe5c3::t_57d33700c46c1e 18,105-117
+src/core/nixl_agent.cpp
+  s_f4ecdc97fbe5c3::t_b35f6961dbf26f 22,27,42-45,248,322-326,352-385,398,469-479,512-516,540-542,569-573,600,609,611,638,706,758,966,999-1010,1039,1053,1097-1120,1143-1150,1152-1154,1157,1237,1282-1289,1297-1302,1309,1329,1339,1386,1399,1417,1427,1439,1455,1460,1462,1475,1480,1518,1530-1533,1542-1546,1853,1859,1953-1960,1963,1988,2025,2028-2029,2032,2039-2089,2098-2102,2137-2139,2173-2177,2187-2189,2214
+src/core/nixl_md_manager.cpp
+  s_f4ecdc97fbe5c3::t_91176eaa5ce3c7 123,167
+src/core/nixl_md_manager.h
+  s_f4ecdc97fbe5c3::t_49801fdcc76425 47-48
+src/core/nixl_metadata_backend.h
+  s_f4ecdc97fbe5c3::t_5f09e6cbeeb794 77
+src/core/nixl_p2p_metadata_backend.cpp
+  s_f4ecdc97fbe5c3::t_5817f4e280f26e 18-19,25-26,28,30-32,34,36,38-40,42,45,47-57,59-66,68-69,71-101,103-110,112-114,118-144,147-177,180-183,186-194,196-207,209-248,250-280,283-289,291-307,309-320,323-331,333-366,368,370-396,400-406,409-436,439-445,447-476,479-539,541-543,546-557,562-563,567-617,620-639,654-656,674-676,682,688,691-692,704-706,709-719,724-729,731-732,735-737
+src/core/nixl_p2p_metadata_backend.h
+  s_f4ecdc97fbe5c3::t_e2612fd70aeae8 27-29,33-35,45-47,52-54,58-60,74,76-78,87-110,112,114,117-121,123-126,128,130-141
+src/core/nixl_plugin_manager.cpp
+  s_f4ecdc97fbe5c3::t_e648a6114ad2ce 508-511,514-515,520,525,527-528
+src/core/plugin_manager.h
+  s_f4ecdc97fbe5c3::t_383c7f488ea875 28,127-130,177-178
+src/core/tracing/api/attribute.h
+  s_f4ecdc97fbe5c3::t_d3a822d8e1b11d 1-68
+src/core/tracing/api/attribute_key.h
+  s_f4ecdc97fbe5c3::t_f26187f3f466a0 1-86
+src/core/tracing/api/backend_trace_sinks.h
+  s_f4ecdc97fbe5c3::t_64f6fdcbed0f0a 1-68
+src/core/tracing/api/detail/call_scope.h
+  s_f4ecdc97fbe5c3::t_7de04978b637c8 1-37
+src/core/tracing/api/detail/span.h
+  s_f4ecdc97fbe5c3::t_4c47918c8eac3a 1-141
+src/core/tracing/api/detail/span_backend.h
+  s_f4ecdc97fbe5c3::t_ef88bfccd92059 17-18,22-23,25-26,31-32,34,36-48
+src/core/tracing/api/detail/tracing_impl.h
+  s_f4ecdc97fbe5c3::t_f094a14195fd27 1-311
+src/core/tracing/api/log_once.h
+  s_f4ecdc97fbe5c3::t_23a73ccb730fbc 17-18,40
+src/core/tracing/api/phase_sink.h
+  s_f4ecdc97fbe5c3::t_860ff1c887e30d 1-408
+src/core/tracing/api/record.h
+  s_f4ecdc97fbe5c3::t_25d563d7655691 1-183
+src/core/tracing/api/trace_backend.h
+  s_f4ecdc97fbe5c3::t_668edad1236c7f 1-111
+src/core/tracing/api/trace_core_plugin.h
+  s_f4ecdc97fbe5c3::t_9df97e029ed651 1-60
+src/core/tracing/api/trace_identity.h
+  s_f4ecdc97fbe5c3::t_ae84ce87f75123 2,17-24,27,29,31-33,35,37,39-42,44-47,49-52,54-63,66-68,70,72,74-78,80-84,86-89,91-93,95-98,101-111
+src/core/tracing/api/trace_plugin.h
+  s_f4ecdc97fbe5c3::t_de1f23a0e646a4 17-18,27,30,40,120
+src/core/tracing/api/tracer.h
+  s_f4ecdc97fbe5c3::t_b3f6d13fb53f94 1-127
+src/core/tracing/api/tracing.h
+  s_f4ecdc97fbe5c3::t_4dcacfd2c12eea 17-257,263-266,268-281,287-288,290-292,294-295,297-298,300-301,303,305-307,309-312,314-319,321-322,324-325,327-328,330-333,335-337,340,342
+src/core/tracing/backend_trace.h
+  s_f4ecdc97fbe5c3::t_92aa049845985c 20
+src/core/tracing/core/backend_trace_sinks.cpp
+  s_f4ecdc97fbe5c3::t_019416b93fd36f 1-73
+src/core/tracing/core/compiled_out.cpp
+  s_f4ecdc97fbe5c3::t_49fa8a20dd78cf 2,18,20-22,24-32,34
+src/core/tracing/core/trace_config.h
+  s_f4ecdc97fbe5c3::t_00027277f34906 1-59
+src/core/tracing/core/trace_plugin_loader.cpp
+  s_f4ecdc97fbe5c3::t_c8b6504cb95645 1-192
+src/core/tracing/core/trace_plugin_loader.h
+  s_f4ecdc97fbe5c3::t_4688170bc0ccf4 1-86
+src/core/tracing/core/tracing.cpp
+  s_f4ecdc97fbe5c3::t_f653a96944590a 2,17-21,23-32,34-38,40,42,44,46-50,52-53,55-56,58,60,62-67,70-84,87-88,90-91,93-99,101-106,109-112,114-119,121,124-133,137-141,143-151,153-161,164-166,168,171-194,197,199-201,204-208,210,212-216,218-230,232,234-254,258-262,265-271,273-285,287-288,291-296,298-301,303-323
+src/core/tracing/trace_context.cpp
+  s_f4ecdc97fbe5c3::t_6737a6e7643854 40-41,43,54,56-57,60-61,65,87,91,108-109,111-112,132-133,135-136,141,166
+src/core/tracing/trace_context.h
+  s_f4ecdc97fbe5c3::t_0a408c69f1acb1 20,29
+src/core/transfer_request.h
+  s_f4ecdc97fbe5c3::t_3c58f127b9d30f 30,53,72-77,79,82,84,89,95-105,114
+src/infra/mem_section.h
+  s_f4ecdc97fbe5c3::t_b7fd6687e2d871 28,114-132,245-252,254,256-257,259-260,262-263,265-285,287
+src/infra/nixl_descriptors.cpp
+  s_f4ecdc97fbe5c3::t_f99a910081e8f8 522-550
+src/infra/nixl_memory_section.cpp
+  s_f4ecdc97fbe5c3::t_8757b53ff168ff 18,351-355,512-535,540-552,554-557,560-565,567-586,594,599-600,602-603,606-607,610-616,619
+src/plugins/cuda_gds/gds_batch_engine.cpp
+  s_f4ecdc97fbe5c3::t_26eec226159b45 18,45,121,174-185,189-206,215-227,304-305
+src/plugins/cuda_gds/gds_batch_engine.h
+  s_f4ecdc97fbe5c3::t_23eeda665e4d50 71-72,77-78
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_ebaab4e9f5ffed 46-48,59,63-92,96-102,105,112,178-182,184-186,245-246
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_2390c24e958ce9 24,27,34,245-256,258-262,268-276,280-287,292-309,313-314,319,322-323,328-362,371,448-449,454-462,560-563,702-708,710-716,718,732-737,746-801,803-808,850-856,1116-1194,1256-1268,1364,1378,1405-1410,1443-1444,1452,1489-1503,1602,1618-1623,1625-1628,1657,1690-1691,1699,1736-1750,1977,2345-2347,2351,2353-2355,2379,2443-2445,2677-2678,2680,2693-2698
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_279b7c3f7932ac 59-62,157-159,187-191,261-277
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_f4ecdc97fbe5c3::t_061d3053f8fc8e 24,29,70-76,80,84,86,229-231,334-339,347-349
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_bdd716b7f6b1b4 55,104-105,149-156,196-201
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_f4ecdc97fbe5c3::t_48b84e1fb2cc39 40-47,375,447,524
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_f4ecdc97fbe5c3::t_d0a5c985d0e383 65
+src/plugins/hf3fs/hf3fs_backend.cpp
+  s_f4ecdc97fbe5c3::t_82de804cc418da 407-411
+src/plugins/libfabric/libfabric_backend.cpp
+  s_f4ecdc97fbe5c3::t_cec732fc92d21e 355-357,423,436-438,441-443,1047,1378-1385,1414-1423,1459-1460,1462,1466,1471-1476,1670-1672,1701-1707,2027-2029,2227-2228,2258-2259,2269,2271,2273-2281,2284-2289,2297-2298,2300-2304,2306-2308,2310-2315,2317-2322,2324-2327,2329-2332,2334-2336,2338-2349
+src/plugins/libfabric/libfabric_backend.h
+  s_f4ecdc97fbe5c3::t_ddd3352b3234da 180-183,276-277,690-691,695-698,700-701,704
+src/plugins/tracing/core/meson.build
+  s_f4ecdc97fbe5c3::t_4f820388fbe3af 1-41
+src/plugins/tracing/core/random_generator.h
+  s_f4ecdc97fbe5c3::t_2faf54c9be2bd8 1-88
+src/plugins/tracing/core/scope.cpp
+  s_f4ecdc97fbe5c3::t_b3c87e12c9f498 1-37
+src/plugins/tracing/core/trace.h
+  s_f4ecdc97fbe5c3::t_610ada282371ea 17-18,30-34,47-48,50,52-58,82-86,92-102,104,107,110,113-114,116,119,121,125-131,133,135,139-145,147-148,150-151,153-154,156-157,159-160,162-172,176
+src/plugins/tracing/core/trace_context.cpp
+  s_f4ecdc97fbe5c3::t_4029ac47e862ed 1-366
+src/plugins/tracing/core/trace_context.h
+  s_f4ecdc97fbe5c3::t_d46fa3829ec01b 1-118
+src/plugins/tracing/core/trace_core_plugin.cpp
+  s_f4ecdc97fbe5c3::t_7591526ec0e80e 1-43
+src/plugins/tracing/core/trace_sink.cpp
+  s_f4ecdc97fbe5c3::t_e93647c0afd4de 17,19,22,24,30,33-35,37,40,45,47-53,55-59,61-63,65-67,70,73,75,77,80-81,85,94-141
+src/plugins/tracing/core/trace_sink.h
+  s_f4ecdc97fbe5c3::t_5434afcafb7959 17-18,21-23,28-29,35,37,40-42,47,49-66,69-79,81,87
+src/plugins/tracing/core/tracer.cpp
+  s_f4ecdc97fbe5c3::t_bd16b4ab9d6e0c 18,20,23,25,28-36,41-48,52-57,59-61,63,66-68,70-73,75-78,80,83-86,89-93,96,100-108,111,115-117,122-124,129-130,134-140,144-153,156-163,165-173,175,177-184
+src/plugins/tracing/meson.build
+  s_f4ecdc97fbe5c3::t_f5cab23c0e55ee 16-20
+src/plugins/tracing/nvtx/nvtx_backend.cpp
+  s_f4ecdc97fbe5c3::t_3303df1f69b730 20,29-31
+src/plugins/tracing/nvtx/nvtx_backend.h
+  s_f4ecdc97fbe5c3::t_774cdbeba255d5 22
+src/plugins/tracing/nvtx/nvtx_events.cpp
+  s_f4ecdc97fbe5c3::t_75c1553da7fd7d 21,24,28,33-39,64-65,68,71-73,88-90,92-101,103-105,108-130,132-147,152-153,164-168,171,178-183,190-191,198,202-208,212,221
+src/plugins/tracing/nvtx/nvtx_events.h
+  s_f4ecdc97fbe5c3::t_531e2c01c47073 26,40,44,50
+src/plugins/tracing/nvtx/nvtx_plugin.cpp
+  s_f4ecdc97fbe5c3::t_0742d23b4313d5 19,25
+src/plugins/tracing/nvtx/nvtx_span.cpp
+  s_f4ecdc97fbe5c3::t_5a22fc601895e8 20-23,30-91,98-103,108-110,116-146,150-162,164-173,177-178,182-190
+src/plugins/tracing/nvtx/nvtx_span.h
+  s_f4ecdc97fbe5c3::t_40413f07f82cc0 20-21,31,45-57,59,61,63,66,68-69,72-79,81,86-91,93-96,100-103
+src/plugins/tracing/nvtx/nvtx_trace_backend.cpp
+  s_f4ecdc97fbe5c3::t_9ed2a8886ea300 69-70,74-75,82,92,94,97,104,106,112,115-116,121-131,133,138,145-146
+src/plugins/tracing/nvtx/nvtx_trace_backend.h
+  s_f4ecdc97fbe5c3::t_c8bfb6317b92f2 30,36,40,43,46,48,54-62,64,69,79-88,94
+src/plugins/ucx/ucx_backend.cpp
+  s_f4ecdc97fbe5c3::t_baca9b19e9b108 72,116,142-148,152
+src/plugins/ucx/ucx_proxy_engine.cpp
+  s_f4ecdc97fbe5c3::t_48efe4ab4b5d59 267-269,272-276
+src/plugins/ucx/ucx_thread_pool_engine.cpp
+  s_f4ecdc97fbe5c3::t_8af3616de1a79b 182-183,269
+src/plugins/ucx/ucx_utils.cpp
+  s_f4ecdc97fbe5c3::t_2d2a77d351178e 31,50,127-141,613
+src/plugins/ucx/ucx_utils.h
+  s_f4ecdc97fbe5c3::t_c9a9530c1b20cc 334-341
+src/utils/libfabric/libfabric_common.cpp
+  s_f4ecdc97fbe5c3::t_4648145ce817c8 173,292-307
+src/utils/libfabric/libfabric_common.h
+  s_f4ecdc97fbe5c3::t_2eff1d10c1e060 75-78,110-112,380-388
+src/utils/libfabric/libfabric_rail.cpp
+  s_f4ecdc97fbe5c3::t_3016bb7556350c 25,1377-1389,1401-1411,1415,1422,1425-1448,1626-1697,1886,1890,2189-2194
+src/utils/libfabric/libfabric_rail.h
+  s_f4ecdc97fbe5c3::t_c182209c55eb7c 33,46-48,51,90-99,514-532
+src/utils/libfabric/libfabric_rail_manager.cpp
+  s_f4ecdc97fbe5c3::t_d3d8c168805acd 419-420,474,488-521,613,653-679,690,1189,1215-1220,1225-1226,1228-1230
+src/utils/libfabric/libfabric_rail_manager.h
+  s_f4ecdc97fbe5c3::t_cf7fd55dbe2050 27,40-49,246-249,270-281
+test/gtest/meson.build
+  s_f4ecdc97fbe5c3::t_9320c6b5a8a602 114-119,139-141,174,179-183
+test/gtest/metadata_exchange.cpp
+  s_f4ecdc97fbe5c3::t_d18a9c3ded2747 25,28,303-367,498,500-507,513-523,525,527-529,534-574,582-584,603-604,621-627,631,663-664,666,668-671,673,675-679,681-683,712-746,894-896
+test/gtest/mocks/gmock_engine.cpp
+  s_f4ecdc97fbe5c3::t_1019e35b47a013 99-103,108-111,133-138
+test/gtest/mocks/gmock_engine.h
+  s_f4ecdc97fbe5c3::t_7b5c955562f2ad 32,90-92,191
+test/gtest/mocks/meson.build
+  s_f4ecdc97fbe5c3::t_9d5036a44cf2c0 57-63,65-88
+test/gtest/mocks/mock_stale_trace_core_plugin.cpp
+  s_f4ecdc97fbe5c3::t_8e0b186ce86eea 1-26
+test/gtest/mocks/mock_stale_trace_plugin.cpp
+  s_f4ecdc97fbe5c3::t_5da9728dedd6c5 17,22
+test/gtest/mocks/trace_recorder_plugin.cpp
+  s_f4ecdc97fbe5c3::t_04d60d45b83774 17-18,23,48-58,76-77,81,86,104,107-108,112,114-116,120,122,127-143,148,150,154-155,160-161,188-192,217
+test/gtest/plugin_manager.cpp
+  s_f4ecdc97fbe5c3::t_b2a231ed991e60 24-26,210,214-221,225-235
+test/gtest/run_nsys_tracing.sh
+  s_f4ecdc97fbe5c3::t_80c86750119815 91,105-106,118,121-123
+test/gtest/telemetry_test.cpp
+  s_f4ecdc97fbe5c3::t_427769613caaef 40-43,859,865,870,872,877,879,887-897,899,906,929-967,969,985,989
+test/gtest/test_transfer.cpp
+  s_f4ecdc97fbe5c3::t_255404b754cf0b 478,488,493-494,1014,1037,1056-1058,1207,1250-1253,1274
+test/gtest/trace_recorder_test.cpp
+  s_f4ecdc97fbe5c3::t_4facd235dd0bfa 18-22,33,44-61,97,99,102-104,107,113,127,133,135,138-144,163,165,168-169,172-176,182-183,192-193,195,198-204,206-209,211-214,219-228
+test/gtest/ucx_trace_context_test.cpp
+  s_f4ecdc97fbe5c3::t_1dba56548294b8 729,741
+test/gtest/unit/agent/agent.cpp
+  s_f4ecdc97fbe5c3::t_60511735e131c3 26,28,31,37-40,102,120-124,172-174,189-190,227,235-237,241-244,248-249,256,273,275,282-298,307,323,325-326,355,376-378,380-381,396,422,449-453,469-483,491-492,498,536,552-569,680-704,709,726,735,752,900,904,908,937-940,966,977-1038,1040-1043,1046-1086,1090,1093-1138,1151-1153,1169-1170,1190,1205,1233,1240-1256,1276-1313,1319-1320,1323,1326,1329-1332,1336,1338-1339,1344-1574,1587,1590,1594,1598,1601-1602,1608,1612,1620,1622,1624,1628,1637,1642-1644,1646-1649,1656,1659,1671-1672,1690,1697,1704,1708-1781,1794-1841,1995,2002-2003,2006,2011-2043,2051-2052,2055-2060,2083-2161,2321-2375,2433,2436,2441,2646,2650,2750-2817
+test/gtest/unit/allocation_counter.cpp
+  s_f4ecdc97fbe5c3::t_14a914d95fd3b6 19,27-28,30-31,35-42,48,79-88,92-96,101-104
+test/gtest/unit/allocation_counter.h
+  s_f4ecdc97fbe5c3::t_692d0ce262d68d 26-28,39
+test/gtest/unit/descriptors/sec_desc_list.cpp
+  s_f4ecdc97fbe5c3::t_627b5f49b80da3 225-238
+test/gtest/unit/meson.build
+  s_f4ecdc97fbe5c3::t_2d5924365d5eae 59-62,98-100
+test/gtest/unit/tracing/meson.build
+  s_f4ecdc97fbe5c3::t_329c86980d6016 18,23-25
+test/gtest/unit/tracing/nvtx_test.cpp
+  s_f4ecdc97fbe5c3::t_14c3a039ab5d97 17,19-20,31-34,42-43,45-52,72-73,75,85-86,88,93-129,136-138,140-141,151-155,171-283
+test/gtest/unit/tracing/trace_context_test.cpp
+  s_f4ecdc97fbe5c3::t_1adfdf8f12a01d 31,40-43,64-66,77,83-88,103-104,107,207-223,243,245-246,295-296,300-301,304,318,341,385-393,421,475,489,502,520,529,533,536,540,542-543,608,611-612,615-616,621-627,629-631,633-635,638-648,652-654,657,660-662,664-665,667,669,671,681,684,686-687,689,703,707-708,713,719-729
+test/gtest/unit/tracing/tracing_test.cpp
+  s_f4ecdc97fbe5c3::t_313181f8a8375a 25-27,29,47-51,95,108,124,131-133,137-138,142-143,150,152,158,160,164,168,170-172,176,180,182,186-187,191,193,196-208,212-215,236-282,286,291,293,298,300,308,310,317-327,338-404,417-453,459-462,465,469-474,480-481,486-491,494-510,521,531,533,543-544,546,558,570-572,580,587-910,913-951,959-973,993-1013,1016,1018-1019,1024-1025,1121-1123,1125,1127,1130,1134-1135,1137-1138,1148,1158,1160,1166,1182,1189,1192-1193,1197,1203-1204,1207-1209,1213-1214,1216,1220,1224,1226,1229,1240,1247,1249-1250,1264-1268,1270,1272-1305,1309-1317,1321,1323,1326-1331,1333-1367,1369-1382,1395-1397,1400,1403,1411,1414-1415,1420-1422,1426,1428,1431-1439,1442,1444-1460,1462-1491,1497,1501-1502,1507,1510,1512-1513,1517,1522-1970,1978,2024,2042-2043,2058,2074,2088-2090,2096-2097,2100,2110-2112,2122,2130,2132-2136,2146,2151,2158-2426,2433-2434,2436-2437,2439-2442,2454-2456,2459,2462-2465,2470-2600,2632-2682
+test/nixl/meson.build
+  s_f4ecdc97fbe5c3::t_b63cf04fc877ab 1,31
+test/python/test_nixl_api.py
+  s_f4ecdc97fbe5c3::t_943ddcfa817260 214,218-231,309-328,878-879,881,885-896,902,913,929,939
+test/unit/plugins/cuda_gds/meson.build
+  s_f4ecdc97fbe5c3::t_66111cf28c625c 38-57
+test/unit/plugins/cuda_gds/nixl_gds_batch_mock_test.cpp
+  s_f4ecdc97fbe5c3::t_8dd8686510250a 1-365
+test/unit/plugins/cuda_gds/nixl_gds_test.cpp
+  s_f4ecdc97fbe5c3::t_6ac9fe257a1fa0 18-19,57-71,73-88,91-105,137,204-208,211,399,421,431,434,452,455-456,462-464,469,472,475,552-553,555,558,560,703-704,781-790,793-796,799-800,879-884,888-889,894-896,901,961
+test/unit/plugins/gpunetio/meson.build
+  s_f4ecdc97fbe5c3::t_acaa415442386c 24,30-34
+test/unit/plugins/gpunetio/nixl_gpunetio_teardown_test.cpp
+  s_f4ecdc97fbe5c3::t_9056dc30d511c3 1-311
+test/unit/plugins/hf3fs/nixl_hf3fs_test.cpp
+  s_f4ecdc97fbe5c3::t_eb3d8fc663f020 46-49,79-80,82,88,154-354,849-852
+test/unit/plugins/libfabric/libfabric_cq_error_test.cpp
+  s_f4ecdc97fbe5c3::t_8905e011972ed8 1-314
+test/unit/plugins/libfabric/libfabric_same_agent_test.cpp
+  s_f4ecdc97fbe5c3::t_6468a6729498ba 1-162
+test/unit/plugins/libfabric/meson.build
+  s_f4ecdc97fbe5c3::t_6d917ac1fe2b86 37-67
+test/unit/utils/libfabric/libfabric_mock_loopback.h
+  s_f4ecdc97fbe5c3::t_991690ca67e367 1-466
+test/unit/utils/libfabric/libfabric_topology_test.cpp
+  s_f4ecdc97fbe5c3::t_1341fe5ce5fdb2 412-451
+test/unit/utils/libfabric/src_addr_resolution_test.cpp
+  s_f4ecdc97fbe5c3::t_58ee55220a839c 316,380
+test/unit/utils/libfabric/topo/capture_topo.py
+  s_f4ecdc97fbe5c3::t_4b5f685f9ffe41 1-685
+test/unit/utils/libfabric/topo/p7-rubin.48xl-topo.xml
+  s_f4ecdc97fbe5c3::t_73f6225be11429 1-2328
+test/unit/utils/libfabric/topo/p7n-verarubin.88xl-topo.xml
+  s_f4ecdc97fbe5c3::t_c97953aee5111e 1-2354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cf2680b7c8191560e45352543a7df243675139dc",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}

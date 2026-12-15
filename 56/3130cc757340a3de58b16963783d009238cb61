@@ -1,0 +1,32 @@
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_1e5c69183053a7 230
+src/plugins/gpunetio/gpunetio_device_memview.h
+  s_f4ecdc97fbe5c3::t_a1891203890e87 59-61
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_a1891203890e87 266,283-300,349-461,582-595,599,601,604
+  s_f4ecdc97fbe5c3::t_c24c6763a938d9 596-598,600,602-603,605
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_83c992b6cb51ad 108,114,133
+  s_f4ecdc97fbe5c3::t_89630e1c71f3d5 59,96,102-103,142-145,162-176
+  s_f4ecdc97fbe5c3::t_9b18ca9c530c18 177
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_f4ecdc97fbe5c3::t_a1891203890e87 20,41,52-53,83-86
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_a1891203890e87 57-59,72-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "563130cc757340a3de58b16963783d009238cb61",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}

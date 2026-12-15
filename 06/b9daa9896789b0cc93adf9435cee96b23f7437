@@ -1,0 +1,21 @@
+test/unit/plugins/gpunetio/nixl_gpunetio_device_get_test.cu
+  s_f4ecdc97fbe5c3::t_ff80dcd31de6e9 81-90,219-223,240-245,458-462,476-486,518-551,1118-1119,1131-1147,1155,1159,1172,1238,1245-1264,1267-1290,1292-1304,1306-1324,1326-1352,1354-1383,1386-1392,1395-1396,1444,1473,1513-1514,1520-1523,1543,1567-1569,1573-1575,1646-1648
+test/unit/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_ff80dcd31de6e9 98-111,114-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "06b9daa9896789b0cc93adf9435cee96b23f7437",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,1187 @@
+runtime/store/crates/ipc/src/session/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-52
+runtime/store/crates/ipc/tests/shared_records.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-989
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_03_fetch.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+runtime/store/crates/nsconnector/tests/callbacks.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-378
+runtime/store/docs/ipc-shared-memory.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-140
+runtime/store/crates/ipc/src/completion/outstanding.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-68
+src/infra/nixl_descriptors.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 522-550
+runtime/store/crates/nsclient/tests/binary/callbacks.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-506
+runtime/store/crates/rpc/tests/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-95
+src/core/tracing/api/phase_sink.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-408
+test/gtest/unit/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 35-38,59-62,98-100
+runtime/store/crates/nsconnector-test-peer/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-17
+runtime/store/crates/manager/tests/tcp_binary.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-327
+runtime/store/python/e2e/test_documentation.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-15
+runtime/store/crates/nsclient/src/orchestration/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-68
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_f87e8da6241242 59,64,67,69,74,78,82,85,88,187
+  s_f4ecdc97fbe5c3::t_2f98bd468468dc 213
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 46-48,63,65-66,68,70-73,75-77,79-81,83-84,86-87,89-92,96-102,105,113,186,188-190,192-194,231-232
+test/unit/plugins/gpunetio/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 24,38-41
+runtime/store/crates/nsconnector/src/batch.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-243
+test/unit/plugins/gpunetio/nixl_gpunetio_device_put_test.cu
+  s_f4ecdc97fbe5c3::t_87f4baf8d9277e 151-158,160,220,295-296
+  s_f4ecdc97fbe5c3::t_e79741e19efc8d 161-207,209-212,214-219,221-237,239-283,285-287,289-294
+runtime/store/crates/nsclient/src/orchestration/orchestrator_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-942
+runtime/store/crates/types/src/manager_rpc/messages.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1758
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_03_write.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-47
+src/plugins/libfabric/libfabric_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 355-357,423,436-438,441-443,495,1047,1378-1385,1414-1423,1459-1460,1462,1466,1471-1476,1670-1672,1701-1707,2027-2029,2227-2228,2258-2259,2269,2271,2273-2281,2284-2289,2297-2298,2300-2304,2306-2308,2310-2315,2317-2322,2324-2327,2329-2332,2334-2336,2338-2349
+runtime/store/crates/manager/src/main.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-136
+runtime/store/crates/manager/tests/common/tcp_rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-280
+skills/nixl-docs/BENCHMARK.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 13-15,22-23,34-38,54-61,74,82-88,98,105
+runtime/store/crates/manager/src/service/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-3186
+src/plugins/wqs/wqs_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-573
+runtime/store/crates/nsclient/tests/rpc_teardown.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-484
+runtime/store/scripts/test-python-msrv.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-153
+runtime/store/crates/manager/src/placement.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-150
+runtime/store/crates/nsclient/src/orchestration/staging.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-589
+runtime/store/docs/nsclient-core-state-design.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-733
+runtime/store/docs/global-slot-table-readme.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-687
+test/gtest/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 100,114-119,139-141,174,179-183
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_03_transfer.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_04_teardown.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-38
+runtime/store/crates/manager/src/slot_table.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-2346
+runtime/store/crates/rpc/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+fern/docs/pages/examples/nixl-ep.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-148
+runtime/store/crates/ipc/tests/memfd.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-272
+runtime/store/crates/nsclient/src/frontend/replies.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-106
+runtime/store/docs/python-bindings-design.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-732
+runtime/store/crates/logging/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+runtime/store/crates/nsclient/src/orchestration/orchestrator.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-445
+runtime/store/crates/python-bindings/src/callback.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-123
+runtime/store/crates/nsconnector/src/buffer.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-32
+test/gtest/mocks/gmock_engine.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 32,90-92,125,191
+.gitlab/test_nixlbench.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 55,63-72,74,83-92,125-148,249-253,264,270-271
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_pipeline_read.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-46
+runtime/store/crates/ipc/src/completion/handles.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-401
+runtime/store/crates/nsconnector/src/operation.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-106
+runtime/store/docs/mirrored-ring.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-73
+runtime/store/python/e2e/test_batches.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-162
+src/api/cpp/backend/backend_engine.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 144-170,309-318
+  s_f4ecdc97fbe5c3::t_b4ec0886513831 319
+runtime/store/crates/manager/src/rpc/tcp/transport.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-434
+runtime/store/docs/manager-capacity-integration.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-82
+runtime/store/python/e2e/two_node.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-332
+fern/docs/pages/examples/telemetry-reader.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-54
+benchmark/nixlbench/src/worker/worker.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 67-74
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_04_transfer.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-44
+runtime/ep/csrc/elastic/buffer.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 31,39-42,71-79,82,102,126-127,318,466-485,501-502,505-521,523,531-552,577-578,581-583,664-679,693,705,715-716,755,782,850-854,858,872-874,878,884,922,934,1019-1022,1024-1025,1027-1034,1039,1059-1061,1068,1091,1123-1124
+runtime/store/crates/nsclient/tests/rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-528
+test/gtest/run_nsys_tracing.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 91,105-106,118,121-123
+runtime/store/crates/nsconnector/tests/callbacks/rejections.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-308
+runtime/ep/python/include/nixl_ep_v2/impls/combine_utils.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 42,53,120-122,124-126,129-156
+docs/python_api.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 65-85
+src/core/tracing/backend_trace.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20
+runtime/store/crates/manager/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+runtime/store/crates/ipc/src/completion/connector.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1112
+.gitlab/test_cpp.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 29,134-150
+  s_f4ecdc97fbe5c3::t_9d746395837e6d 151
+src/plugins/ucx/ucx_thread_pool_engine.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 182-183,269
+test/gtest/mocks/mock_backend_engine.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 72-76
+src/core/tracing/api/detail/span.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-141
+.github/workflows/fern-check.yml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 8-11,15-18,37-51,59
+meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 32,588-589
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/dispatch.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 7-8,24,30,55-56,113-114,124-138,141-162,171,218-276,289-298,302-308,314-318,363-383,387-388,390-440,449-450,672-673,682-686,697,700-739,741,787-841,1139-1144
+  s_f4ecdc97fbe5c3::t_259f0be2b331d3 1145
+test/unit/plugins/cuda_gds/nixl_gds_batch_mock_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-365
+runtime/store/crates/ipc/tests/support/inherit.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-63
+src/core/tracing/api/detail/span_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-55
+runtime/store/crates/types/src/rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1401
+src/api/cpp/nixl_types.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 21,82-116,129-155,231-233,235,309-314
+src/plugins/tracing/core/trace_context.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-118
+runtime/store/python/e2e/test_runtime.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-46
+runtime/store/crates/ipc/src/completion/layout.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-330
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 24,29,70-76,80,84,86,229-231,334-339,347
+  s_f4ecdc97fbe5c3::t_a07c208cd5f8b7 348-349
+test/unit/plugins/gpunetio/nixl_gpunetio_teardown_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-311
+runtime/store/crates/nsclient/src/manager_connection.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-991
+src/core/nixl_plugin_manager.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 508-511,514-515,520,525,527-528,788-789
+  s_f4ecdc97fbe5c3::t_843c446be9d72c 790-791
+runtime/store/crates/nsclient/tests/manager_connection.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-881
+runtime/store/crates/manager/src/clear_handler/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-420
+runtime/store/crates/nsclient/src/orchestration/get.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-700
+runtime/store/bench/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-39
+benchmark/nixlbench/src/utils/utils.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 150,225-231,264-282,337-343,414-418,460,463,502-507,537,550,578-579,929-937,1031-1034,1050-1054,1059-1064,1067-1071,1114-1120,1292-1293,1298-1299,1305,1467-1468,1514-1525,2117-2120
+src/plugins/wqs/wqs_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-38
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_05_invalidation.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+test/gtest/unit/allocation_counter.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 19,27-28,30-31,35-42,48,79-88,92-96,101-104
+benchmark/nixlbench/tests/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 16
+test/unit/utils/libfabric/topo/p7-rubin.48xl-topo.xml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-2328
+src/core/tracing/api/log_once.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-40
+runtime/store/python/conftest.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-64
+runtime/store/bench/src/main.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-246
+src/plugins/tracing/nvtx/nvtx_trace_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 69-70,74-75,82,92,94,97,104,106,112,115-116,121-131,133,138,145-146
+test/unit/plugins/cuda_gds/nixl_gds_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18-19,57-71,73-88,91-105,137,204-208,211,399,421,431,434,452,455-456,462-464,469,472,475,552-553,555,558,560,703-704,781-790,793-796,799-800,879-884,888-889,894-896,901,961
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_02_metadata.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-44
+src/plugins/tracing/core/trace.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-176
+contrib/Dockerfile
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 151-152,209-212,214,325-344,478-481,486-491,554-563,576-579,581,613-614,616-619,621
+runtime/store/crates/manager/src/rpc/tcp/queues.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1285
+src/plugins/wqs/wqs_client.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-59
+test/python/test_nixl_api.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 214,218-231,309-328,878-879,881,885-896,902,913,929,939,990-1004
+runtime/store/crates/nsconnector/src/result.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-307
+runtime/store/crates/nsconnector/src/session.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1506
+runtime/store/crates/nsclient/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-235
+runtime/store/crates/nsclient/tests/business_integration.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1129
+runtime/store/python/tests/test_registered_copy.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-272
+test/gtest/metadata_exchange.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 25,28,303-367,443-469,498,500-507,513-523,525,527-529,534-574,582-584,603-604,621-627,631,663-664,666,668-671,673,675-679,681-683,712-746,894-896
+benchmark/nixlbench/src/runtime/etcd/etcd_rt.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 22,60-62,87-88
+test/gtest/test_transfer.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 478,488,493-494,1014,1037,1056-1058,1207,1250-1253,1274
+runtime/store/python/nixl_store/_asyncio.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-25
+test/unit/plugins/cuda_gds/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 38-57
+runtime/store/python/tests/conftest.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-94
+contrib/doca.env
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-26
+fern/docs/assets/figures/nixl-store/initialization-dark.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+test/unit/utils/libfabric/src_addr_resolution_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 316,380
+runtime/store/crates/types/src/completion.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-961
+runtime/store/crates/mirrored-ring/src/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-281
+src/core/tracing/core/tracing.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-323
+runtime/store/python/verify_wheel.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-172
+runtime/store/crates/manager/src/rpc/tcp/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-198
+runtime/store/docs/ipc-attach-handshake.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-288
+runtime/store/crates/nsclient/tests/binary.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-496
+src/core/tracing/api/trace_identity.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-112
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 59-62,157-159,187-191,261-276
+  s_f4ecdc97fbe5c3::t_f35705d2e76564 277
+runtime/store/bench/params.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-56
+runtime/store/crates/nsclient/src/orchestration/step.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-306
+test/gtest/mocks/gmock_engine.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 99-103,108-111,133-136
+  s_f4ecdc97fbe5c3::t_50bdc08aec4f78 137-138
+test/gtest/unit/tracing/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18,23-25
+src/core/agent_data.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20,25,68-69,72,105,108-116,119-122
+runtime/store/crates/nsconnector/src/session/process_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1132
+src/utils/libfabric/libfabric_topology.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 26,42,53-59,864-865,1406-1463
+  s_f4ecdc97fbe5c3::t_16029cfdeb26be 1464-1465
+pyproject.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 39
+runtime/store/bench/target.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-42
+runtime/store/crates/ipc/src/completion/peer.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-301
+runtime/store/crates/rpc/src/framing.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-969
+src/plugins/tracing/core/trace_sink.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-142
+src/plugins/tracing/nvtx/nvtx_trace_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 30,36,40,43,46,48,54-62,64,69,79-88,94
+src/utils/libfabric/libfabric_rail_manager.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 27,40-49,90,93-94,246-249,270-281
+benchmark/kvbench/commands/nixlbench.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 16-17,276,280-284,286-287
+src/plugins/tracing/nvtx/nvtx_events.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 21,24,28,33-39,64-65,68,71-73,88-90,92-101,103-105,108-130,132-147,152-153,164-168,171,178-183,190-191,198,202-208,212,221
+test/gtest/mocks/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 57-63,65-88
+runtime/store/crates/nsclient/src/metadata.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-38
+runtime/store/python/tests/test_msrv_runner.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-735
+test/gtest/mocks/trace_recorder_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 17-18,23,48-58,76-77,81,86,104,107-108,112,114-116,120,122,127-143,148,150,154-155,160-161,188-192,217
+skills/nixl-docs/skill.oms.sig
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+runtime/store/crates/nsclient/src/memory.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-318
+runtime/store/crates/python-bindings/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-22
+runtime/store/crates/ipc/src/memfd.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-300
+runtime/store/crates/nsclient/tests/rpc_manager.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-382
+src/plugins/wqs/wqs_session.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-194
+src/utils/libfabric/libfabric_rail_manager.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 186-187,194,419-420,474,488-521,613,653-679,690,1189,1215-1220,1225-1226,1228-1230,1956-1958
+src/api/python/_api.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 96-97,416-436,517-519,665,768-769,792-808,911,920,933-938,955-958,1003,1011,1016,1079,1104
+runtime/store/crates/python-bindings/src/future.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-112
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_04_read.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-47
+runtime/store/bench/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-174
+runtime/store/crates/python-bindings/src/process.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-62
+runtime/store/crates/ipc/src/completion/copy.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-305
+README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 19-20,131
+src/plugins/tracing/core/random_generator.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-88
+runtime/store/crates/nsconnector/src/copy.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-260
+test/gtest/telemetry_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 40-43,859,865,870,872,877,879,887-897,899,906,929-967,969,985,989
+runtime/store/bench/examples/rpc_bench.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1249
+src/plugins/tracing/core/scope.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-37
+docs/BackendGuide.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 49,51-53,98,104,187,192-196,264-266
+  s_f4ecdc97fbe5c3::t_42f4c168f1dc0d 267
+runtime/store/crates/manager/src/rpc/tcp/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-696
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 24,27,34,245-256,258-262,268-276,280-287,292-309,313-314,319,322-323,328-362,371,448-449,454-462,560-563,702-708,710-716,718,732-737,746-801,803-808,850-856,1116-1194,1256-1268,1364,1378,1405-1410,1443-1444,1452,1489-1503,1602,1618-1623,1625-1628,1657,1690-1691,1699,1736-1750,1977,2345-2347,2351,2353-2355,2379,2443-2445,2677-2678,2680,2693-2698
+.ci/docs/ci-overview.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 19,24,34-35,77-83,115,147,157,167,185,188,199-206,221,240,317,344,348,350,380-388,417,635-636
+test/gtest/unit/plugins/wqs/test_wqs.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-689
+runtime/store/crates/types/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-28
+runtime/store/crates/manager/src/catalog/test_support.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-130
+CODEOWNERS
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20-22,57-59
+fern/docs/assets/diagrams/theme/common.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-136
+runtime/store/crates/nsclient/tests/rpc_lifecycle.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-644
+runtime/store/crates/mirrored-ring/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-217
+runtime/store/crates/logging/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-17
+runtime/store/crates/nsclient/src/frontend/core.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-629
+runtime/store/python/tests/test_batch_callbacks.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-283
+runtime/store/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-10
+src/plugins/tracing/nvtx/nvtx_span.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20-23,30-91,98-103,108-110,116-146,150-162,164-173,177-178,182-190
+src/plugins/tracing/nvtx/nvtx_span.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20-21,31,45-57,59,61,63,66,68-69,72-79,81,86-91,93-96,100-103
+runtime/store/docs/nsclient-transfer-orchestration.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-629
+src/plugins/libfabric/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 160
+runtime/store/crates/nsclient/src/frontend/listener/accept.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-137
+runtime/store/crates/nsclient/tests/memory_registration.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-42
+runtime/store/crates/types/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-34
+runtime/store/crates/nsclient/src/error.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-105
+runtime/store/crates/nsconnector-test-peer/src/main.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-257
+runtime/store/crates/ipc/tests/completion_notifications.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-296
+runtime/store/python/e2e/test_callbacks.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-118
+runtime/store/python/tests/test_asyncio.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-169
+.github/workflows/copyright-check.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 14
+runtime/store/python/tests/test_metadata_batches.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-166
+runtime/ep/tests/elastic/test_zero_copy.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-257
+src/plugins/cuda_gds/gds_batch_engine.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18,45,121,174-185,189-206,215-227,304-305
+runtime/store/crates/nsconnector/src/session/test_hooks.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-87
+.ci/jenkins/lib/test-cmx-matrix.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-98
+runtime/store/python/tests/test_callback_validation.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-285
+src/plugins/ucx/ucx_utils.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 334-341
+runtime/store/crates/manager/tests/tcp_flow.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1439
+fern/docs/pages/user-guide/nixl-store/quick-start.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-69
+runtime/store/crates/types/src/manager_rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-577
+fern/docs/assets/figures/nixl-store/initialization-light.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+meson_options.txt
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18-19
+.ci/jenkins/lib/build-matrix.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 126-131
+src/core/tracing/api/backend_trace_sinks.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-68
+test/gtest/mocks/mock_stale_trace_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 17,22
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/dispatch_copy_epilogue.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 36-37,63,76-78
+runtime/store/crates/nsclient/src/frontend/listener/connection.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-197
+src/plugins/tracing/core/trace_sink.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-87
+runtime/store/crates/allocator/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1494
+runtime/store/crates/ipc/tests/support/record_connector.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-104
+runtime/store/crates/manager/tests/tcp_lifecycle.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-859
+runtime/store/crates/nsclient/tests/rpc_incoming.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-648
+src/utils/serdes/serdes.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 23-56,84-87,91-92,95,105,119-122,126,129,132-133,136-137,140-141,145-148,151
+examples/python/basic_two_peers.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 7,19-25,34-37,43-47,91-95,111-116,164
+test/gtest/unit/tracing/tracing_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 25-27,29,47-51,95,108,124,131-133,137-138,142-143,150,152,158,160,164,168,170-172,176,180,182,186-187,191,193,196-208,212-215,236-282,286,291,293,298,300,308,310,317-327,338-404,417-453,459-462,465,469-474,480-481,486-491,494-510,521,531,533,543-544,546,558,570-572,580,587-910,913-951,959-973,993-1013,1016,1018-1019,1024-1025,1121-1123,1125,1127,1130,1134-1135,1137-1138,1148,1158,1160,1166,1182,1189,1192-1193,1197,1203-1204,1207-1209,1213-1214,1216,1220,1224,1226,1229,1240,1247,1249-1250,1264-1268,1270,1272-1305,1309-1317,1321,1323,1326-1331,1333-1367,1369-1382,1395-1397,1400,1403,1411,1414-1415,1420-1422,1426,1428,1431-1439,1442,1444-1460,1462-1491,1497,1501-1502,1507,1510,1512-1513,1517,1522-1970,1978,2024,2042-2043,2058,2074,2088-2090,2096-2097,2100,2110-2112,2122,2130,2132-2136,2146,2151,2158-2426,2433-2434,2436-2437,2439-2442,2454-2456,2459,2462-2465,2470-2600,2632-2682
+src/plugins/tracing/nvtx/nvtx_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 22
+runtime/store/crates/nsclient/src/identity.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-21
+.github/workflows/store-checks.yml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-133
+examples/python/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 33-34
+fern/docs/assets/figures/nixl-store/put-light.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+runtime/ep/csrc/kernels/elastic/adaptive/dispatch.hpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 44,56,60,66,84-85,148,174,206,241-242,262,288
+fern/docs/pages/examples/gds-direct-storage.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-92
+.codespellrc
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 2
+runtime/store/crates/ipc/src/completion/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-64
+runtime/store/crates/nsclient/src/orchestration/shard.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1541
+runtime/store/crates/nsclient/tests/properties.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-311
+runtime/store/scripts/test-native-smoke.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-57
+src/core/nixl_md_manager.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 123,167
+benchmark/nixlbench/src/runtime/asio_runtime.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 54-58,318,330-332,340
+runtime/store/python/tests/test_native_failures.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-100
+src/core/nixl_p2p_metadata_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18-19,25-26,28,30-32,34,36,38-40,42,45,47-57,59-66,68-69,71-101,103-110,112-114,118-144,147-177,180-183,186-194,196-207,209-248,250-280,283-289,291-307,309-320,323-331,333-366,368,370-396,400-406,409-436,439-445,447-476,479-539,541-543,546-557,562-563,567-617,620-639,654-656,674-676,682,688,691-692,704-706,709-719,724-729,731-732,735-737
+fern/docs/pages/development/nixl-store.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-265
+src/plugins/libfabric/libfabric_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 180-183,276-277,690-691,695-698,700-701,704
+contrib/build-wheel.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 105
+runtime/store/crates/nsclient/src/frontend/listener.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-486
+src/plugins/cuda_gds/gds_batch_engine.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 71-72,77-78
+test/unit/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_2f98bd468468dc 76-78
+runtime/store/crates/ipc/src/frame.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-732
+docs/tracing.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 10-14,29-30,32,36,44-54,59-62,68-85,99-109,131-136,163-172,178,183-185,196-205,226-227,233-234,243-262,266-291,295-311,318-327,330-373,377-379,385,388-393,409-428,439-469,480-482,509-511,567,580-581,589-598,612,620-624,629,634-635
+runtime/store/crates/nsclient/tests/rpc_outbound.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-975
+runtime/store/crates/nsclient/src/frontend/mapping.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-807
+src/core/tracing/trace_context.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20,29
+runtime/store/scripts/test-python-bindings.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-23
+src/core/nixl_p2p_metadata_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 27-29,33-35,45-47,52-54,58-60,74,76-78,87-110,112,114,117-121,123-126,128,130-141
+benchmark/nixlbench/contrib/Dockerfile
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 111-114,116,193-194,289-308,355-358,363-368,379-390,394-398,421-422,424-428
+runtime/store/crates/types/src/ids.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-533
+fern/docs/pages/user-guide/nixl-store/architecture.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-179
+runtime/store/bench/initiator.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-40
+runtime/store/crates/ipc/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+runtime/store/crates/nsclient/src/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-430
+runtime/store/crates/python-bindings/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-33
+src/plugins/tracing/nvtx/nvtx_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 19,25
+src/plugins/wqs/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-81
+runtime/store/crates/ipc/src/completion/record.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-474
+test/unit/plugins/libfabric/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 37-67
+.ci/path-filters.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 11,14-17
+src/core/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18,52-55,105-116
+  s_f4ecdc97fbe5c3::t_1c2018375e1c69 117
+src/core/tracing/core/trace_config.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-59
+runtime/store/crates/nsconnector/tests/values.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-379
+runtime/ep/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 95-107,284-286,351-356
+runtime/store/scripts/test-python-e2e.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-22
+runtime/store/crates/python-bindings/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-262
+src/plugins/ucx/ucx_proxy_engine.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 267-269,272-276
+runtime/store/crates/rpc/src/credits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-143
+.ci/jenkins/pipeline/proj-jjb.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 264-325,1202,1426
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/combine_reduce_epilogue.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 31,66-67,83-87,116,119-162,200-221,234-237
+test/unit/utils/libfabric/libfabric_topology_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 319-320,394,398,412-451,550-553,556-557,612-617,1882-1883,1885,1958,1960-1967,2004-2184
+  s_f4ecdc97fbe5c3::t_a2155c7c20ce40 2185
+runtime/store/python/e2e/_nixl_runtime.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-18
+runtime/store/crates/nsconnector/src/transport.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-77
+runtime/store/python/e2e/test_metadata.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-95
+runtime/ep/csrc/kernels/elastic/adaptive/combine.hpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 35,83,146,194
+runtime/store/crates/manager/tests/tcp_frame_limits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-297
+src/core/nixl_agent.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 22,27,42-45,248,322-326,352-385,398,469-479,512-516,540-542,569-573,600,609,611,638,706,758,966,999-1010,1039,1053,1097-1120,1143-1150,1152-1154,1157,1237,1282-1289,1297-1302,1309,1329,1339,1386,1397-1413,1417,1427,1439,1455,1460,1462,1475,1480,1518,1530-1533,1542-1546,1853,1859,1953-1960,1963,1988,2025,2028-2029,2032,2039-2089,2098-2102,2137-2139,2173-2177,2187-2189,2214
+runtime/store/crates/manager/tests/tcp_queues.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-479
+runtime/store/crates/nsconnector/tests/common/disposable.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-33
+benchmark/nixlbench/src/worker/worker.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 23,99-104,120-122
+runtime/ep/csrc/elastic/buffer.hpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 28,36-38,106,113-122,127-129,153-154,175,178-193,201-202,204-205
+runtime/store/crates/python-bindings/src/buffer.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-295
+src/core/plugin_manager.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 28,127-130,177-178
+runtime/store/crates/nsclient/src/frontend/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-40
+runtime/store/crates/manager/src/service.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1815
+runtime/store/docs/catalog-verification.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-56
+fern/docs/pages/user-guide/benchmarking/nixlbench/usage.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 38,172
+src/utils/libfabric/libfabric_rail.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 25,1377-1389,1401-1411,1415,1422,1425-1448,1626-1697,1886,1890,2189-2194
+runtime/store/python/tests/native_failure_cases.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-136
+fern/docs/assets/figures/nixl-store/clear-dark.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+runtime/store/crates/manager/src/catalog.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1037
+runtime/store/crates/python-bindings/src/batch.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-144
+runtime/store/crates/allocator/tests/allocator.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1016
+fern/fern.config.json
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 3
+src/core/tracing/api/tracer.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-127
+runtime/store/crates/python-bindings/src/results.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-283
+test/gtest/ucx_trace_context_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 729,741
+runtime/store/crates/nsclient/src/settings.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1220
+runtime/store/crates/manager/src/rpc/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-194
+runtime/store/python/nixl_store/__init__.pyi
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-19
+src/core/tracing/core/trace_plugin_loader.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-86
+src/plugins/tracing/core/tracer.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-187
+runtime/store/crates/rpc/src/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-127
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_01_init.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+fern/docs/assets/diagrams/examples/etcd-metadata/nixl_etcd_metadata_02_publish.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-29
+runtime/store/crates/nsclient/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-51
+runtime/store/crates/manager/src/placement/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-103
+fern/docs/pages/user-guide/nixl-store/index.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-43
+test/gtest/unit/allocation_counter.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 26-28,39
+runtime/store/crates/nsclient/src/orchestration/size_query.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-147
+test/unit/utils/libfabric/topo/p7n-verarubin.88xl-topo.xml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-2354
+runtime/store/crates/types/src/ipc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-339
+runtime/store/python/e2e/test_data.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-152
+runtime/store/crates/nsclient/src/orchestration/admission.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-389
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_03_read.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+runtime/store/crates/python-bindings/build.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-8
+src/utils/libfabric/libfabric_common.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 75-78,110-112,380-388
+runtime/store/crates/nsclient/src/orchestration/peer_cache.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-274
+src/plugins/wqs/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-280
+src/plugins/wqs/wqs_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-65
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_pipeline_write.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-46
+runtime/store/python/tests/test_buffers.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-331
+fern/docs/assets/figures/nixl-store/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-28
+runtime/store/.gitignore
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-10
+runtime/store/crates/ipc/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-61
+contrib/Dockerfile.manylinux
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 93-94,115,200-218,343-360,362-394,396-397,617-618
+test/gtest/plugin_manager.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 24-26,210,214-221,225-234
+  s_f4ecdc97fbe5c3::t_34e0c98c84f0b5 235
+runtime/store/crates/nsclient/src/orchestration/clear.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-140
+runtime/store/crates/rpc/src/protocol.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-176
+runtime/store/crates/nsclient/src/layout.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-88
+runtime/store/crates/rpc/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-24
+fern/docs/assets/figures/nixl-store/put-dark.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+benchmark/nixlbench/README.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 49,330-332,583-592,601,653,655,658-664,851,874,901-905,908-914,1089-1148
+  s_f4ecdc97fbe5c3::t_8ba5ef00915072 1149
+benchmark/kvbench/test/test_nixlbench_args.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 50-79
+src/plugins/ucx/ucx_utils.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 31,50,127-141,613
+fern/docs/pages/examples/etcd-metadata-exchange.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-136
+runtime/store/crates/nsclient/src/frontend/test_harness.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-298
+runtime/store/crates/nsclient/src/orchestration/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-143
+runtime/store/crates/nsclient/src/core.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-978
+runtime/store/crates/manager/src/slot_table/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-3473
+src/utils/serdes/serdes.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 32,40-41,46,50-53,58
+src/core/backend_ids.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-65
+runtime/ep/python/buffers/elastic.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 59-60,231-237,294,323-325,353,385-388,390,421-422,425,435,438,440,449,690-691,723-724,739-745,807-808
+runtime/store/crates/ipc/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-32
+runtime/store/docs/nsclient-core-readme.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-131
+runtime/store/python/nixl_store/_native.pyi
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-191
+runtime/store/python/tests/test_wheel.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-142
+runtime/store/crates/nsclient/src/domain.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-174
+runtime/store/crates/rpc/tests/framing.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-775
+runtime/store/docs/nsconnector-lifecycle.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-540
+src/plugins/ucx/ucx_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 72,116,142-148,152
+fern/docs/assets/figures/nixl-store/get-dark.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+runtime/store/rust-toolchain.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-7
+test/gtest/serdes_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-203
+runtime/store/crates/nsclient/src/orchestration/put.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-2333
+runtime/store/docs/catalog-readme.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-169
+.gitlab/test_store_smoke.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-11
+runtime/store/python/nixl_store/__init__.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-44
+src/core/tracing/core/backend_trace_sinks.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-73
+runtime/store/crates/manager/tests/tcp_contracts.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-380
+test/unit/plugins/hf3fs/nixl_hf3fs_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 46-49,79-80,82,88,154-354,849-851
+  s_f4ecdc97fbe5c3::t_ab66d7aa0f85dd 852
+runtime/store/crates/ipc/src/liveness.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-482
+test/gtest/unit/plugins/wqs/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-10
+test/unit/utils/libfabric/libfabric_mock_loopback.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-466
+.gitignore
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 30-34
+runtime/store/crates/ipc/tests/session.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-138
+.github/dco.yml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-2
+runtime/store/crates/nsclient/nsclient.example.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-112
+src/plugins/tracing/nvtx/nvtx_events.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 26,40,44,50
+runtime/store/crates/nsclient/tests/domain.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-145
+runtime/store/crates/manager/src/business/tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-708
+src/core/tracing/api/attribute.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-68
+test/nixl/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1,31
+fern/docs.yml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 108-115,155-156,160-173
+  s_f4ecdc97fbe5c3::t_5e6916d75e3322 174
+fern/docs/assets/figures/nixl-store/failure-light.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+runtime/store/crates/nsclient/src/frontend/core_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-998
+benchmark/nixlbench/src/utils/utils.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 109,175-180,209,212,254-259,290,303-305
+runtime/store/docs/nsconnector-operations.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-536
+test/unit/plugins/libfabric/libfabric_same_agent_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-162
+runtime/store/crates/manager/src/catalog/registration_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-565
+.gitlab/test_cmx.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-102
+fern/docs/assets/figures/nixl-store/failure-dark.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+.ci/jenkins/lib/verification-launcher-matrix.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 6-8,13,30,40,44-48,54,56-58,75,81-107,110-131,137-146
+runtime/store/crates/nsclient/src/orchestration/router.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-375
+runtime/store/python/tests/test_callbacks.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-348
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_02_metadata.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-26
+runtime/store/.cargo/config.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-11
+runtime/store/crates/nsclient/src/main.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-463
+runtime/store/crates/allocator/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-31
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 65
+runtime/store/crates/nsconnector/tests/callbacks/waits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-259
+src/bindings/rust/stubs.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 802-807
+  s_f4ecdc97fbe5c3::t_d5121c2062192c 801
+src/plugins/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 36-39
+runtime/store/docs/global-slot-allocation.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-321
+runtime/store/crates/rpc/src/send_queue.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-321
+runtime/store/crates/nsconnector/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-30
+src/infra/mem_section.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 28,114-132,245-252,254,256-257,259-260,262-263,265-285,287
+runtime/store/crates/nsconnector/src/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-63
+benchmark/nixlbench/src/kernels/nixlbench_device_launch.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 53-65
+  s_f4ecdc97fbe5c3::t_9771f30959f2ae 52
+src/core/nixl_md_manager.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 47-48
+fern/docs/assets/diagrams/theme/light.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-18
+runtime/ep/python/include/nixl_ep_v2/impls/adaptive/combine.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 39,101-103,126,128-131,188-217,239-241,297-307,312-323,555-556
+runtime/store/LICENSE
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-201
+fern/docs/pages/development/contribution-guide.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 81,84-85,88
+  s_f4ecdc97fbe5c3::t_d61748c8d85ebd 89
+benchmark/nixlbench/src/kernels/nixlbench_device_launch.cu
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 214-232,285-287
+  s_f4ecdc97fbe5c3::t_39ae6aa0073084 213
+runtime/store/crates/types/build.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-19
+runtime/ep/python/include/nixl_ep_v2/common/topology.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 211-213
+runtime/store/crates/nsclient/src/orchestration/validation.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-209
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_04_verify.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-38
+src/core/transfer_request.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 30,53,72-77,79,82,84,89,95-105,114
+benchmark/nixlbench/src/main.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 120-123,138,155
+runtime/store/crates/nsclient/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-34
+runtime/store/crates/nsclient/src/local_slots.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-786
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 40-47,375,447,524
+runtime/store/crates/nsclient/src/frontend/driver.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-462
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_01_init.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+.gitlab/build.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 50-52,205-228,253-263,269-270,272-277,280,284,292-297,526-547,582-585,587
+runtime/store/crates/rpc/tests/credits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-165
+runtime/store/crates/manager/tests/tcp_credits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-367
+fern/docs/assets/figures/nixl-store/initialization.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-18
+runtime/store/docs/ipc-shared-completion.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-458
+.ci/cidemo-init.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 14,23
+runtime/store/crates/manager/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-4
+runtime/store/pyproject.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-30
+skills/nixl-docs/SKILL.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 43-44,75-77,92,187,189
+src/api/cpp/nixl.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 97-108,137-140,257-259,283,311,390-392,409-420,567-569
+fern/docs/assets/figures/nixl-store/get-light.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+fern/docs/pages/examples/basic-transfer.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-99
+runtime/store/crates/manager/src/catalog/placement_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-576
+runtime/store/crates/manager/tests/business.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-968
+test/gtest/unit/descriptors/sec_desc_list.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 225-238
+runtime/store/crates/nsconnector-test-peer/src/store.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-426
+.gitlab/test_runtime_ep.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 85-91
+runtime/store/crates/nsconnector/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-34
+runtime/store/python/tests/test_writes.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-73
+src/plugins/tracing/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 16-20
+src/core/tracing/api/tracing.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-342
+runtime/store/crates/types/src/api.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-100
+src/plugins/wqs/wqs_buffer_pool.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-65
+test/gtest/unit/tracing/nvtx_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 17,19-20,31-34,42-43,45-52,72-73,75,85-86,88,93-129,136-138,140-141,151-155,171-283
+test/gtest/unit/tracing/trace_context_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 31,40-43,64-66,77,83-88,103-104,107,207-223,243,245-246,295-296,300-301,304,318,341,385-393,421,475,489,502,520,529,533,536,540,542-543,608,611-612,615-616,621-627,629-631,633-635,638-648,652-654,657,660-662,664-665,667,669,671,681,684,686-687,689,703,707-708,713,719-729
+runtime/store/crates/mirrored-ring/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-19
+runtime/store/python/tests/test_harness.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-110
+.ci/dockerfiles/Dockerfile.base
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 79,100
+src/core/tracing/api/trace_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-111
+src/plugins/wqs/wqs_buffer_pool.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-48
+fern/docs/assets/diagrams/examples/basic-transfer/nixl_basic_transfer_01_init.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+src/core/tracing/trace_context.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 40-41,43,54,56-57,60-61,65,87,91,108-109,111-112,132-133,135-136,141,166
+runtime/store/crates/rpc/src/tcp.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-128
+fern/docs/assets/figures/nixl-store/clear-light.svg
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1
+fern/docs/pages/examples/remote-storage.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-180
+fern/docs/assets/figures/nixl-store/get.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-21
+fern/docs/assets/figures/nixl-store/clear.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-19
+fern/docs/assets/figures/nixl-store/put.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-24
+runtime/store/crates/ipc/src/session/message.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-428
+runtime/store/crates/ipc/src/attach.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1044
+src/plugins/tracing/core/trace_core_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-43
+runtime/store/crates/nsclient/src/orchestration/test_support.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-596
+runtime/store/crates/ipc/src/session/channel.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-664
+runtime/store/docs/manager-rpc-readme.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-662
+runtime/store/crates/python-bindings/src/connector.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-221
+test/unit/plugins/libfabric/libfabric_cq_error_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-314
+benchmark/nixlbench/tests/wqs_integration_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-80
+runtime/store/crates/nsconnector/tests/session.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-546
+runtime/store/crates/nsclient/src/frontend/driver_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-949
+fern/docs/assets/figures/nixl-store/render.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-16
+runtime/store/crates/nsclient/src/frontend/stop.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-49
+src/utils/libfabric/libfabric_rail.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 33,46-48,51,90-99,514-531
+  s_f4ecdc97fbe5c3::t_9a013c10eca908 532
+runtime/store/crates/nsconnector/tests/batches.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-483
+src/plugins/hf3fs/hf3fs_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 407-410
+  s_f4ecdc97fbe5c3::t_59b31e64746804 411
+fern/main.css
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 240-241
+runtime/ep/python/include/nixl_ep_v2/common/layout.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 17,33-34,49-58,60,62-63,144-219,360-375
+  s_f4ecdc97fbe5c3::t_79c0c4cc5440d7 376
+src/bindings/rust/wrapper.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1655-1668
+  s_f4ecdc97fbe5c3::t_cc5ebe7e25f559 1654
+runtime/store/crates/types/proto/manager.proto
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-591
+src/core/tracing/api/record.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-183
+runtime/store/crates/nsclient/tests/common/rpc_admission.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-440
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 55,105-106,150-157,197-202
+benchmark/nixlbench/src/worker/nixl/nixl_worker.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 23,308,359-372,492-507,1228-1230,1405-1407,1484-1489,1604-1648,1845-1908,2151,2156-2159,2163,2165-2166,2169-2170,2281,2309,2357-2358,2363,2371-2375,2377-2379,2381,2383,2385,2528-2546,2607-2609,2621,2632,2681-2682,2694,2696,2713,2715,2735-2736,2740-2741,2743-2744,2756-2815,2819,2828,2841,2850,2866-2871,2890-2892,2899,2901,2904,2908,2920,2927,2956,2971
+.gitlab/test_ep.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 150-151
+runtime/store/crates/nsclient/tests/config.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1093
+runtime/store/crates/manager/src/clear_handler.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-352
+runtime/store/crates/nsclient/src/orchestration/nixl_backend.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-454
+runtime/store/crates/nsclient/src/orchestration/ports.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-225
+fern/docs/assets/diagrams/examples/gds-direct/nixl_gds_direct_02_write.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+fern/scripts/generate_example_diagrams.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-26
+runtime/ep/tests/elastic/test_elastic_ep.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 39,820,822,832-839,845,850-868,870-874,876-880,882,922,984,986-987,989-992,1474
+runtime/store/docs/nsclient-ipc-frontend.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-680
+runtime/store/crates/nsconnector/tests/common/mod.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-102
+benchmark/nixlbench/tests/asio_runtime_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-74
+test/gtest/mocks/mock_stale_trace_core_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-26
+runtime/store/crates/manager/tests/tcp_batching.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-203
+skills/nixl-docs/skill-card.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 10,12,28,31-36,38-40,44-45,47,55,58-75,77,79-83,89,95-102,106-108,115,118
+runtime/store/python/tests/__init__.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-3
+src/bindings/rust/src/agent.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1103-1126
+test/gtest/trace_recorder_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18-22,33,44-61,97,99,102-104,107,113,127,133,135,138-144,163,165,168-169,172-176,182-183,192-193,195,198-204,206-209,211-214,219-228
+src/core/tracing/core/compiled_out.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-35
+runtime/store/crates/manager/src/lib.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-23
+runtime/store/crates/nsclient/src/frontend/listener_tests.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-832
+src/bindings/python/nixl_bindings.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 647-662,958-967
+runtime/store/crates/nsclient/tests/rpc_disconnect.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-487
+runtime/store/crates/nsclient/tests/rpc_scheduler.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-218
+runtime/store/python/typecheck_cases.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-81
+runtime/store/crates/nsclient/tests/binary/batches.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-629
+docs/nixl_store.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-80
+runtime/store/crates/manager/src/outbound.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-31
+src/plugins/tracing/core/meson.build
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-41
+runtime/store/docs/python-bindings.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-221
+test/gtest/unit/agent/agent.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 26,28,31,37-40,102,120-124,172-174,189-190,227,235-237,241-244,248-249,256,273,275,282-298,307,323,325-326,355,376-378,380-381,396,422,449-453,469-483,491-492,498,536,552-569,680-704,709,726,735,752,900,904,908,937-940,966,977-1081,1085-1086,1090,1093-1138,1151-1153,1169-1170,1190,1205,1233,1240-1256,1276-1313,1319-1320,1323,1326,1329-1332,1336,1338-1339,1344-1574,1587,1590,1594,1598,1601-1602,1608,1612,1620,1622,1624,1628,1637,1642-1644,1646-1649,1656,1659,1671-1672,1690,1697,1704,1708-1781,1794-1841,1995,2002-2029,2031-2037,2040,2051-2052,2055-2060,2083-2161,2321-2375,2433,2436,2441,2646,2650,2750-2817,2900-2963
+  s_f4ecdc97fbe5c3::t_7e846118210d72 2964
+runtime/store/crates/nsclient/src/registration.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-330
+runtime/store/crates/rpc/tests/protocol.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-435
+runtime/store/crates/nsconnector-test-peer/src/faults.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-181
+src/infra/nixl_memory_section.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 18,351-355,512-535,540-552,554-557,560-565,567-586,594,599-600,602-603,606-607,610-616,619
+src/plugins/tracing/core/trace_context.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-366
+test/unit/utils/libfabric/topo/capture_topo.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-685
+benchmark/nixlbench/tests/posix_integration_test.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 199-302
+runtime/ep/python/include/nixl_ep_v2/common/comm.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 8,24-25,157-282
+  s_f4ecdc97fbe5c3::t_31b49b0701aba0 283
+runtime/store/python/tests/test_data_batches.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-290
+runtime/store/crates/nsclient/tests/common/rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-422
+runtime/store/python/tests/test_metadata.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-124
+src/core/tracing/api/trace_plugin.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-120
+runtime/store/crates/manager/src/business.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1025
+fern/docs/assets/diagrams/theme/dark.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-18
+src/core/tracing/api/trace_core_plugin.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-60
+benchmark/nixlbench/src/worker/nixl/nixl_worker.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 29,55-56,82-86,88-91,109,111
+runtime/store/crates/logging/tests/abort_on_panic.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-30
+runtime/store/crates/nsclient/tests/startup.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-266
+runtime/store/python/tests/test_buffer_writes.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-334
+fern/docs/assets/figures/nixl-store/failure.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-22
+.ci/jenkins/pipeline/Jenkinsfile.dispatcher
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 279,281
+runtime/ep/python/include/nixl_ep_v2/common/ptx.cuh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 165-182,247-252,279-287
+  s_f4ecdc97fbe5c3::t_045a3f0d0a573f 288
+src/core/nixl_metadata_backend.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 77
+runtime/store/Cargo.toml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-62
+runtime/store/crates/nsconnector/src/copy/test_hooks.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-74
+runtime/store/crates/ipc/tests/attach.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-262
+runtime/store/crates/python-bindings/src/records.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-87
+runtime/store/crates/nsclient/src/orchestration/transfer.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-696
+.ci/jenkins/lib/build-container-matrix.yaml
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 205-208
+src/core/tracing/api/detail/call_scope.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-37
+src/utils/libfabric/libfabric_common.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 173,292-306
+  s_f4ecdc97fbe5c3::t_e978f01fa60926 307
+runtime/store/python/requirements-dev.txt
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-7
+src/bindings/rust/wrapper.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 318-326
+runtime/store/python/nixl_store/_callback.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-63
+src/core/tracing/api/attribute_key.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-86
+runtime/store/python/e2e/conftest.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-104
+src/core/tracing/api/detail/tracing_impl.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-311
+runtime/store/crates/python-bindings/src/wait.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-34
+runtime/store/docs/nsconnector-readme.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-195
+runtime/store/crates/nsclient/src/rpc.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-1753
+fern/docs/assets/diagrams/examples/remote-storage/nixl_remote_storage_01_init.d2
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-45
+runtime/store/crates/nsclient/tests/rpc_frame_limits.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-213
+benchmark/nixlbench/src/runtime/etcd/etcd_rt.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 34-36,43-44,49,489-490,506-510
+runtime/store/docs/ipc-session.md
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-154
+src/plugins/wqs/wqs_session.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-91
+src/utils/libfabric/libfabric_topology.h
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 144-148,159-165,232-233
+fern/scripts/prepare_docs.sh
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-59
+src/core/tracing/core/trace_plugin_loader.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-192
+fern/scripts/generate_example_snippets.py
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-140
+src/plugins/tracing/nvtx/nvtx_backend.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 20,29-31
+src/plugins/wqs/wqs_client.cpp
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-91
+runtime/store/crates/nsclient/tests/transfer_backend.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-202
+runtime/store/crates/types/src/internal.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-28
+runtime/store/crates/nsclient/src/orchestration/model.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-121
+runtime/store/crates/ipc/src/completion/notify.rs
+  s_f4ecdc97fbe5c3::t_f640c2dc7ba69c 1-815
+runtime/store/Cargo.lock
+  s_f4ecdc97fbe5c3::t_244dcaeda19ca7 1-1893
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "764122bc65d198387e087acfef40ed85e00bbaa1",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}

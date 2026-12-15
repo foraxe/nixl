@@ -1,0 +1,21 @@
+.gitlab/build.sh
+  s_f4ecdc97fbe5c3::t_fa4edabc0dc29a 525-537
+contrib/Dockerfile
+  s_f4ecdc97fbe5c3::t_392d0dc9e550ff 535-539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.4",
+  "base_commit_sha": "e408c135dd99f3e6b4d555c3e486d11fa761afcc",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "foraxe <foraxe@users.noreply.github.com>"
+    }
+  }
+}
