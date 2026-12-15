@@ -1,0 +1,72 @@
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_13a80a7c198ca6 122-123,127-132
+  s_54e6a3ebac85b3::t_09930ae1627025 126
+  s_54e6a3ebac85b3::t_32920a2a8bbc4d 124-125
+  s_54e6a3ebac85b3::t_bfd5c47a3b5462 60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "292d4950caa06378d96a279651aaf2af06f5419b",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_04929c0b3b1f47": 52,
+    "t_052bb04ceb0f62": 52,
+    "t_063c5ebd79d3bc": 53,
+    "t_09930ae1627025": 62,
+    "t_127bdbe44fa851": 52,
+    "t_13a80a7c198ca6": 52,
+    "t_178b7be7e624dc": 53,
+    "t_1aabbf75a14cd1": 52,
+    "t_27ef7ed4394ce2": 55,
+    "t_29283f81419e98": 53,
+    "t_2b836b8e0deb3a": 52,
+    "t_32920a2a8bbc4d": 53,
+    "t_34fa583f70ceef": 52,
+    "t_3f4e9a4a20ae43": 52,
+    "t_3f5cfb8b8d8855": 53,
+    "t_43caa84b24a385": 52,
+    "t_47995249c51a09": 52,
+    "t_50759c6b6b7ba5": 53,
+    "t_5512f601f32937": 62,
+    "t_6c25aab7e1ea90": 52,
+    "t_6f2e85228b9f6a": 52,
+    "t_7a50492f0ac7fc": 52,
+    "t_80931ed8165cc4": 52,
+    "t_8228d66f9a4665": 52,
+    "t_82e8ba25574838": 52,
+    "t_8a3dac29584406": 52,
+    "t_952b328d498025": 52,
+    "t_9e516fef0d005c": 53,
+    "t_a0d10c0eba7158": 53,
+    "t_a64a5a925881d3": 52,
+    "t_b20472eecd49e7": 52,
+    "t_b48130233c7def": 52,
+    "t_b762b9392d807a": 52,
+    "t_b7a0b031cb7137": 53,
+    "t_b857c23d145994": 52,
+    "t_bfd5c47a3b5462": 53,
+    "t_c1c25a09056c92": 52,
+    "t_c50f6728051a23": 55,
+    "t_cf79137b524dbc": 52,
+    "t_d7ec5022ec31d2": 53,
+    "t_d7fe312c7da21d": 52,
+    "t_dbdcacd84030c9": 53,
+    "t_de1ac4e76fd702": 52,
+    "t_e2b31fab30735a": 53,
+    "t_e2bedb62e3d345": 52,
+    "t_eb7b179c954cbb": 53,
+    "t_ef6001fd73a5f1": 52,
+    "t_f71b7654c02c15": 53
+  }
+}
