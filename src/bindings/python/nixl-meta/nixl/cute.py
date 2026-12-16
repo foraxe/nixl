@@ -95,7 +95,7 @@ def _atomic_add(
 
 @_extern
 def _flush(
-    remote: cutlass.Uint64, channel: cutlass.Uint32, level: cutlass.Int32
+    remote: cutlass.Uint64, channel: cutlass.Uint32, request: cutlass.Uint64, level: cutlass.Int32
 ) -> cutlass.Int32:
     pass
 
@@ -180,13 +180,21 @@ def atomic_add(
     )
 
 
-def flush(remote, *, channel=0, level=THREAD):
-    """Block on the GPU until prior operations on this remote view's channel complete.
+def flush(remote, request, *, channel=0, level=THREAD):
+    """Publish prior channel operations using a separate initialized request.
+
+    Poll request with get_xfer_status when IN_PROGRESS is returned. SUCCESS
+    completes the call immediately. Keep request storage alive until completion.
 
     Returns the native status, including NIXL_ERR_NOT_SUPPORTED when unavailable.
     """
     return _status(
-        _flush(cutlass.Uint64(remote), cutlass.Uint32(channel), cutlass.Int32(level))
+        _flush(
+            cutlass.Uint64(remote),
+            cutlass.Uint32(channel),
+            cutlass.Uint64(request),
+            cutlass.Int32(level),
+        )
     )
 
 

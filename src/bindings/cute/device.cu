@@ -99,16 +99,20 @@ cute_nixl_atomic_add(uint64_t value,
 }
 
 extern "C" __device__ __attribute__((always_inline)) int
-cute_nixl_flush(uint64_t remote, unsigned channel, int level) {
+cute_nixl_flush(uint64_t remote, unsigned channel, uint64_t request, int level) {
     using namespace nixl::gpu;
+    if (!request) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    auto &status = *reinterpret_cast<xferStatusH *>(request);
     auto view = reinterpret_cast<nixlMemViewH>(remote);
     switch (level) {
     case 0:
-        return flush<level_t::THREAD, exec_mode_t::DYNAMIC>(view, channel);
+        return flush<level_t::THREAD, exec_mode_t::DYNAMIC>(view, channel, status);
     case 1:
-        return flush<level_t::WARP, exec_mode_t::DYNAMIC>(view, channel);
+        return flush<level_t::WARP, exec_mode_t::DYNAMIC>(view, channel, status);
     case 2:
-        return flush<level_t::BLOCK, exec_mode_t::DYNAMIC>(view, channel);
+        return flush<level_t::BLOCK, exec_mode_t::DYNAMIC>(view, channel, status);
     default:
         return NIXL_ERR_INVALID_PARAM;
     }

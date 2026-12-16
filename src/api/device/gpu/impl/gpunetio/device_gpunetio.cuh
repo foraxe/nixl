@@ -214,7 +214,7 @@ submitLockedImpl(GpunetioDeviceLane *lane,
     }
     if (status) {
         auto *payload = statusPayload(status);
-        *payload = {lane, ticket, NIXL_IN_PROG, 1};
+        *payload = {lane, ticket, NIXL_IN_PROG, 1, gpunetio_status_kind_transfer};
         status->mode = exec_mode_t::GPUNETIO_DIRECT;
     }
     return NIXL_IN_PROG;
@@ -262,17 +262,8 @@ submitLocked(GpunetioDeviceLane *lane,
         lane, capacity, local_address, local_key, remote_address, remote_key, bytes, flags, status);
 }
 
-template<operation op>
 __device__ inline nixl_status_t
-submit(const memViewElem &local,
-       const memViewElem &remote,
-       size_t bytes,
-       unsigned channel,
-       uint64_t flags,
-       xferStatusH *status) {
-    if (flags & ~nixl::gpu::flags::defer) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
+validateStatusReuse(xferStatusH *status) {
     if (status) {
         if (status->mode != exec_mode_t{} && status->mode != exec_mode_t::GPUNETIO_DIRECT) {
             return NIXL_ERR_INVALID_PARAM;
@@ -288,6 +279,24 @@ submit(const memViewElem &local,
                 gpunetio_lane_phase_failed) {
             return NIXL_ERR_REPOST_ACTIVE;
         }
+    }
+    return NIXL_SUCCESS;
+}
+
+template<operation op>
+__device__ inline nixl_status_t
+submit(const memViewElem &local,
+       const memViewElem &remote,
+       size_t bytes,
+       unsigned channel,
+       uint64_t flags,
+       xferStatusH *status) {
+    if (flags & ~nixl::gpu::flags::defer) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto reuse = validateStatusReuse(status);
+    if (reuse != NIXL_SUCCESS) {
+        return reuse;
     }
     const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
     if (!validView(r, gpunetio_device_view_role_remote) || channel >= r->context->channel_count ||
@@ -369,10 +378,16 @@ pollStatus(xferStatusH &status) {
                                        cuda::memory_order_acquire)) {
         return NIXL_IN_PROG;
     }
-    publish(lane);
-    // Retire every completed CQE, not only this request's, so other pollers resolve
-    // on the lock-free fast path. A failure after this request keeps its success.
-    progress(lane, lane->active_ticket);
+    if (payload->kind == gpunetio_status_kind_flush) {
+        // Another poller may have retired the target before ownership was acquired.
+        if (payload->ticket >= lane->next_retire && !lane->failed) {
+            progress(lane, payload->ticket + 1);
+        }
+    } else {
+        // Ordinary transfers retain their existing publish and batch-progress behavior.
+        publish(lane);
+        progress(lane, lane->active_ticket);
+    }
     nixl_status_t result = NIXL_IN_PROG;
     if (payload->ticket < lane->next_retire) {
         result = NIXL_SUCCESS;
@@ -385,30 +400,23 @@ pollStatus(xferStatusH &status) {
 }
 
 __device__ inline nixl_status_t
-flushChannel(nixlMemViewH remote, unsigned channel) {
+flushChannel(nixlMemViewH remote, unsigned channel, xferStatusH *status) {
+    if (!status) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto reuse = validateStatusReuse(status);
+    if (reuse != NIXL_SUCCESS) {
+        return reuse;
+    }
     const auto *r = static_cast<const GpunetioDeviceView *>(remote);
     if (!validView(r, gpunetio_device_view_role_remote) || channel >= r->context->channel_count) {
         return NIXL_ERR_INVALID_PARAM;
     }
     auto *lane = r->context->channels + channel;
     auto phase = deviceAtomic(lane->phase);
-    // Flush covers the work accepted before it. Take that target under the lock, then
-    // wait without holding the lock, so other callers keep using the channel.
-    bool have_target = false;
-    uint64_t target = 0;
     for (;;) {
-        if (have_target &&
-            deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire) >= target) {
-            return NIXL_SUCCESS;
-        }
         uint32_t previous = phase.load(cuda::memory_order_acquire);
         if (previous == gpunetio_lane_phase_failed || previous == gpunetio_lane_phase_posting) {
-            // A failure after the target leaves the flush successful, and a readSession only
-            // takes an idle lane, so a flush that already has a target has completed by then.
-            if (have_target &&
-                deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire) >= target) {
-                return NIXL_SUCCESS;
-            }
             return previous == gpunetio_lane_phase_failed ? NIXL_ERR_BACKEND : NIXL_ERR_NOT_ALLOWED;
         }
         if ((previous == gpunetio_lane_phase_idle || previous == gpunetio_lane_phase_posted) &&
@@ -416,16 +424,15 @@ flushChannel(nixlMemViewH remote, unsigned channel) {
                                         gpunetio_lane_phase_scalar,
                                         cuda::memory_order_acquire,
                                         cuda::memory_order_acquire)) {
-            if (!have_target) {
-                publish(lane);
-                target = lane->active_ticket;
-                have_target = true;
-            }
-            const auto result = progress(lane, target);
+            const uint64_t target = lane->active_ticket;
+            publish(lane);
+            const bool complete = lane->next_retire >= target;
+            const auto result = complete ? NIXL_SUCCESS : NIXL_IN_PROG;
+            *statusPayload(status) = {
+                lane, complete ? 0 : target - 1, result, 1, gpunetio_status_kind_flush};
+            status->mode = exec_mode_t::GPUNETIO_DIRECT;
             unlockLane(lane);
-            if (result != NIXL_IN_PROG) {
-                return result;
-            }
+            return result;
         }
     }
 }
@@ -504,14 +511,14 @@ put(const memViewElem &src,
 
 template<level_t level>
 __device__ nixl_status_t
-flush(nixlMemViewH remote, unsigned channel) {
+flush(nixlMemViewH remote, unsigned channel, xferStatusH *status) {
 #if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
     if constexpr (level != level_t::GRID) {
         // All participants submit their prior work before the leader takes the prefix.
         sync<level>();
         nixl_status_t result = NIXL_IN_PROG;
         if (isLeader<level>()) {
-            result = flushChannel(remote, channel);
+            result = flushChannel(remote, channel, status);
         }
         result = broadcastStatus<level>(result);
         if constexpr (level == level_t::WARP) {

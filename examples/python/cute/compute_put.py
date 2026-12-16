@@ -45,6 +45,7 @@ def poll(request, block_status, level: cutlass.Constexpr):
 def complete(
     remote,
     request,
+    flush_request,
     status,
     channel: cutlass.Constexpr,
     flags: cutlass.Constexpr,
@@ -57,7 +58,9 @@ def complete(
         if status == device.IN_PROGRESS:
             status = poll(request, block_status, level)
         if status == device.IN_PROGRESS:
-            flushed = device.flush(remote, channel=channel, level=level)
+            flushed = device.flush(remote, flush_request, channel=channel, level=level)
+            while flushed == device.IN_PROGRESS:
+                flushed = poll(flush_request, block_status, level)
             if flushed != device.SUCCESS:
                 status = flushed
     while status == device.IN_PROGRESS:
@@ -85,6 +88,7 @@ def compute_and_put(
     cute.arch.sync_threads()  # All producers finish before the cooperative PUT.
     # One cooperative operation: every participant uses the leader's request.
     request = requests.iterator.toint()
+    flush_request = request + device.REQUEST_BYTES
     block_status = None
     if cutlass.const_expr(level == device.BLOCK):
         block_status = cute.make_tensor(cute.arch.alloc_smem(cutlass.Int32, 1), (1,))
@@ -102,7 +106,9 @@ def compute_and_put(
         flags=flags,
         level=level,
     )
-    result = complete(remote, request, result, channel, flags, level, block_status)
+    result = complete(
+        remote, request, flush_request, result, channel, flags, level, block_status
+    )
     status[tid] = result
     # Publish stores from every CUDA-IPC writer before sending readiness.
     cute.arch.fence_acq_rel_sys()
@@ -119,7 +125,7 @@ def compute_and_put(
             level=level,
         )
         status[threads + tid] = complete(
-            remote, request, result, channel, flags, level, block_status
+            remote, request, flush_request, result, channel, flags, level, block_status
         )
 
 
@@ -191,7 +197,7 @@ def main():
     recv = torch.full_like(src, -1)
     ready = torch.zeros(2, device="cuda", dtype=torch.int64)
     observed = torch.empty(args.elements, device="cuda", dtype=torch.int32)
-    requests = torch.zeros(device.REQUEST_BYTES, device="cuda", dtype=torch.uint8)
+    requests = torch.zeros(2 * device.REQUEST_BYTES, device="cuda", dtype=torch.uint8)
     status = torch.zeros(threads * 2, device="cuda", dtype=torch.int32)
     stream.synchronize()
     agent = nixl_agent(
