@@ -162,23 +162,27 @@ getPtr(nixlMemViewH mvh, size_t index) {
 
 /**
  * @brief Flush all outstanding operations posted through a channel.
- * Block until prior operations on the remote view's channel complete.
+ * Publish prior operations. Poll the status handle when NIXL_IN_PROG is returned.
+ * NIXL_SUCCESS completes the call immediately. GPUNETIO also initializes a pollable
+ * success handle; UCX completes synchronously and leaves the handle unchanged.
  *
  * @tparam level    Level of cooperation of the flush operation.
  * @tparam mode     Execution mode; DYNAMIC reads it from the memory view,
  *                  a fixed mode must match the view.
  * @param remote     [in] Remote memory view to flush.
  * @param channel_id [in] Channel used by the preceding operations.
+ * @param status [in,out] Initialized request handle; GPUNETIO rejects active handle reuse.
  *
  * @return NIXL_SUCCESS           All prior operations on the channel completed.
+ * @return NIXL_IN_PROG           Poll status until the captured prefix completes.
  * @return NIXL_ERR_BACKEND       An error occurred in the backend.
  * @return NIXL_ERR_NOT_SUPPORTED Backend or execution mode does not support flush.
  * @return NIXL_ERR_INVALID_PARAM The view has an invalid execution mode.
  */
 template<level_t level = level_t::THREAD, exec_mode_t mode = exec_mode_t::DYNAMIC>
 __device__ nixl_status_t
-flush(const nixlMemViewH &remote, unsigned channel_id = 0) {
-    return impl::flush<level, mode>(remote, channel_id);
+flush(const nixlMemViewH &remote, unsigned channel_id, xferStatusH &status) {
+    return impl::flush<level, mode>(remote, channel_id, &status);
 }
 
 } // namespace nixl::gpu

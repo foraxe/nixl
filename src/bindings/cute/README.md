@@ -67,9 +67,10 @@ using `-Csetup-args=-D...`; the bitcode is included in its installation manifest
 
 Select `--level thread|warp|block`, `--defer` and `--elements N` as needed.
 With `--defer`, the example polls once. If work is still pending, it calls
-`device.flush(remote, channel=..., level=...)` before continuing to poll.
-Flush waits on the GPU for prior work on that channel. It requires UCX direct
-mode built with `ucp_device_flush`. Older UCX builds and proxy mode return
+`device.flush(remote, flush_request, channel=..., level=...)` with a separate
+initialized request. It polls that request on `IN_PROGRESS`, then continues polling
+the original transfer. `SUCCESS` completes the flush immediately. GPUNETIO direct supports asynchronous completion. UCX direct requires
+`ucp_device_flush` and completes synchronously. Older UCX builds and proxy mode return
 `NIXL_ERR_NOT_SUPPORTED`. If the request is still pending and flush is
 unsupported, the example reports the error. Run without `--defer` on that stack.
 Polling alone cannot ring the doorbell for deferred GDA work.

@@ -65,7 +65,7 @@ waitPostedWithSystemFence(nixl_status_t status, xferStatusH &xfer_status) {
 __global__ void
 atomicAddKernel(void *counter_mvh) {
     memViewElem counter{counter_mvh, 0, 0};
-    xferStatusH xfer_status;
+    xferStatusH xfer_status{};
     nixl_status_t status = atomicAdd(test_value, counter, 0, 0, &xfer_status);
     waitPostedWithSystemFence(status, xfer_status);
 }
@@ -76,12 +76,13 @@ putAndComplete(const memViewElem &src,
                size_t bytes,
                unsigned channel_id,
                uint64_t put_flags) {
-    xferStatusH xfer_status;
+    xferStatusH xfer_status{};
     auto status = put(src, dst, bytes, channel_id, put_flags, &xfer_status);
     assert(status == NIXL_IN_PROG);
     if (put_flags & flags::defer) {
-        status = flush(dst.mvh, channel_id);
-        assert(status == NIXL_SUCCESS);
+        xferStatusH flush_status{};
+        status = flush(dst.mvh, channel_id, flush_status);
+        waitPostedWithSystemFence(status, flush_status);
     } else {
         waitPostedWithSystemFence(status, xfer_status);
     }

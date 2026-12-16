@@ -65,7 +65,7 @@ getPtr(nixlMemViewH, size_t) {
 
 template<level_t level>
 __device__ nixl_status_t
-flush(const nixlMemViewH &, unsigned) {
+flush(const nixlMemViewH &, unsigned, xferStatusH *) {
     return NIXL_ERR_NOT_SUPPORTED;
 }
 
@@ -251,18 +251,18 @@ getPtr(nixlMemViewH mvh, size_t index) {
 
 template<level_t level, exec_mode_t mode>
 __device__ nixl_status_t
-flush(const nixlMemViewH &remote, unsigned channel_id) {
+flush(const nixlMemViewH &remote, unsigned channel_id, xferStatusH *xfer_status) {
     if (!remote) {
         return NIXL_ERR_INVALID_PARAM;
     }
     const auto *view = detail::asDeviceMemView(remote);
     switch (detail::executionMode<mode>(*view)) {
     case exec_mode_t::UCX_DIRECT:
-        return ucx::flush<level>(view->backend_memview, channel_id);
+        return ucx::flush<level>(view->backend_memview, channel_id, xfer_status);
     case exec_mode_t::PROXY:
         return NIXL_ERR_NOT_SUPPORTED;
     case exec_mode_t::GPUNETIO_DIRECT:
-        return NIXL_ERR_NOT_SUPPORTED;
+        return gpunetio::flush<level>(view->backend_memview, channel_id, xfer_status);
     default:
         return NIXL_ERR_INVALID_PARAM;
     }

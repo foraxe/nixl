@@ -71,15 +71,18 @@ struct GpunetioDeviceView {
     GpunetioDeviceContext *context;
 };
 
+enum : uint32_t { gpunetio_status_kind_transfer = 0, gpunetio_status_kind_flush = 1 };
+
 struct GpunetioStatusPayload {
     GpunetioDeviceLane *lane;
     uint64_t ticket;
     int32_t cached_status;
     uint32_t initialized;
+    uint32_t kind;
 };
 
 static_assert(sizeof(GpunetioViewElem) == 32);
-static_assert(sizeof(GpunetioStatusPayload) == 24);
+static_assert(sizeof(GpunetioStatusPayload) == 32);
 static_assert(sizeof(GpunetioStatusPayload) <= 60);
 static_assert(sizeof(GpunetioDeviceLane) == 48);
 static_assert(offsetof(GpunetioDeviceLane, capacity) == 40);
