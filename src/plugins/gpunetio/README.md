@@ -118,14 +118,55 @@ while (rc == NIXL_IN_PROG) {
 // Check rc == NIXL_SUCCESS before consuming data or reusing buffers.
 ```
 
-GET, PUT and getXferStatus support THREAD, WARP and BLOCK
+
+`flush(remote_view, channel, flush_status)` publishes prior deferred work and
+captures that channel's accepted ticket prefix under its lock. Collective callers
+synchronize at entry before the leader captures the prefix. An outstanding prefix
+returns `NIXL_IN_PROG`; poll the supplied handle until terminal. `NIXL_SUCCESS`
+completes the call immediately and initializes a handle that also polls successful,
+including an empty channel. Subsequent requests stay outside this FLUSH's target;
+its polling checks completion only through the captured prefix.
+
+```cpp
+nixl::gpu::xferStatusH transfer_status{};
+auto posted = nixl::gpu::put({local_view, 0, 0}, {remote_view, 0, 0},
+                              bytes, channel, nixl::gpu::flags::defer,
+                              &transfer_status);
+if (posted == NIXL_IN_PROG) {
+    // A separate initialized handle preserves the active transfer's status.
+    nixl::gpu::xferStatusH flush_status{};
+    auto completed = nixl::gpu::flush(remote_view, channel, flush_status);
+    while (completed == NIXL_IN_PROG) {
+        completed = nixl::gpu::getXferStatus(flush_status);
+    }
+    // Require completed == NIXL_SUCCESS before reusing this PUT's source.
+}
+```
+
+Passing an active transfer handle directly to FLUSH returns
+`NIXL_ERR_REPOST_ACTIVE` and preserves that handle. Keep each accepted status,
+its engine, views and registered buffers alive through completion and any later
+status access. Serialize submission, polling and reuse of a shared handle; separate
+independent operations use separate handles. A successful prefix completes prior
+PUTs on that channel and permits their source buffers to be reused. Applications
+coordinate remote consumption through their own notification and synchronization
+protocol, including any required receive-side visibility step. Cross-channel and
+host/device-queue ordering retain their existing application synchronization rules.
+
+The device-owned status payload is 32 bytes within the public handle's 60-byte
+storage. Recompile every consumer that shares these handles with this version,
+including device objects and bindings, using matching headers. Mixed old/new
+consumer objects sharing a status remain outside this layout contract. The host
+context retains device-view ABI 3.
+
+GET, PUT, flush and getXferStatus support THREAD, WARP and BLOCK
 cooperation with one-dimensional blocks. WARP calls require all 32 lanes of a
 full warp; BLOCK calls require every thread in the block. A collective call
 requires matching arguments and a shared status handle when one is supplied.
 GRID returns
 `NIXL_ERR_NOT_SUPPORTED`. `getPtr` returns nullptr because an RDMA registration
-does not provide a local mapping of remote memory. GPUNETIO atomicAdd and flush
-return `NIXL_ERR_NOT_SUPPORTED` in this implementation.
+does not provide a local mapping of remote memory. GPUNETIO atomicAdd
+returns `NIXL_ERR_NOT_SUPPORTED` in this implementation.
 
 GET and PUT validate the entire requested range before posting and split transfers
 above the SDK WQE limit into bounded chunks. A status covers the complete request.
@@ -136,7 +177,7 @@ requests on that channel. A supplied status can be polled in any order and reuse
 once its request is final: retired by a status poll or on a failed channel;
 reusing it earlier returns
 `NIXL_ERR_REPOST_ACTIVE`. Until getXferStatus has returned a terminal result for
-a status, polling it or passing it to `get` or `put` reads the state of the channel that
+a status, polling it or passing it to `get`, `put` or `flush` reads the state of the channel that
 accepted the request, so the engine that owns the channel must still exist.
 After that engine is torn down, reset the status (`xferStatusH{}`) before using
 it again. Every CQE is checked in FIFO order, including those
