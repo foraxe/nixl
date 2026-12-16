@@ -1,0 +1,29 @@
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_73888668d9dc0d 230
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_3d196a27b8a45b 266,283-300,349-461,582-605
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_f4ecdc97fbe5c3::t_54c9620a055dbd 20,41,52-53,83-86
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_e8ece151303e5f 59,61,64,69,74,78,82,104,121,127-128,133,139,158,167,186-194,196
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_0074123dbba3bf 57-59,72-73
+src/plugins/gpunetio/gpunetio_device_memview.h
+  s_f4ecdc97fbe5c3::t_eeaf6d6410d548 59-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a600033085c66bcade9e802fa368560c9734dd8d",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
