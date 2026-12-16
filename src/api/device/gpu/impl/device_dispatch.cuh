@@ -227,7 +227,7 @@ atomicAdd(uint64_t value,
     } else if (execution_mode == exec_mode_t::PROXY) {
         status = proxy::atomicAdd<level>(value, backend_counter, channel_id, flags, xfer_status);
     } else if (execution_mode == exec_mode_t::GPUNETIO_DIRECT) {
-        return NIXL_ERR_NOT_SUPPORTED;
+        return gpunetio::atomicAdd<level>(value, backend_counter, channel_id, flags, xfer_status);
     } else {
         status = NIXL_ERR_INVALID_PARAM;
     }

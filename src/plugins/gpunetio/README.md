@@ -56,30 +56,30 @@ DOCA GPUNetIO backend takes these input parameters:
 - write_stripe: WRITE distribution across QPs: `slots` (default) or `bytes`. Byte balancing can help use multiple physical links with RoCE LAG.
 - write_stripe_min_bytes: minimum bytes per WRITE QP in `bytes` mode (default `4194304`); must be positive.
 - cuda_streams: how many CUDA streams the backend should create at setup time in the internal pool. Relevant only if the application wants to use the "stream pool" mode. It must be an integer in the inclusive range [1, 4]; if this parameter is not specified, default value is `DOCA_POST_STREAM_NUM` (4).
-- native_qp_count: device GET/PUT QPs per peer, one per device channel, in [0, 32]. Defaults to 1 when NIXL is built with `-Dgpunetio_device_api=enabled`, otherwise 0. See [GPU-initiated GET and PUT](#gpu-initiated-get-and-put).
+- native_qp_count: device API QPs per peer, one per device channel, in [0, 32]. Defaults to 1 when NIXL is built with `-Dgpunetio_device_api=enabled`, otherwise 0. See [GPU-initiated GET, PUT and atomicAdd](#gpu-initiated-get-put-and-atomicadd).
 
-### GPU-initiated GET and PUT
+### GPU-initiated GET, PUT and atomicAdd
 
 Build with `-Dgpunetio_device_api=enabled` (DOCA 3.5 or newer). Every GPUNETIO
-backend then supports GPU-initiated GET and PUT together with host transfer requests and
+backend then supports GPU-initiated GET, PUT and atomicAdd together with host transfer requests and
 notifications: one agent, one backend and one memory registration serve both.
 GET reads registered remote VRAM or Host memory into local VRAM of the backend's
 GPU. PUT writes registered local VRAM to registered remote VRAM or pinned Host memory.
 
-Device GET and PUT run on their own QPs, which host transfers never use.
+Device GET, PUT and atomicAdd run on their own QPs, which host transfers never use.
 `native_qp_count=N` (0 to 32, default 1) creates N of them per peer, one per
 device channel, next to the host data QPs (`data_qp_count`, 1 to 4) and the
 notification QP. Both peers must configure the same `native_qp_count` and
 `data_qp_count`; a mismatch fails the connection. With `native_qp_count=0` the
-backend creates no device GET/PUT QPs and `prepMemView` returns
+backend creates no device API QPs and `prepMemView` returns
 `NIXL_ERR_NOT_SUPPORTED`. Without the build option, 0 is the default and the only
 accepted value.
 
-Host transfers and device GET/PUT are not ordered with respect to each other:
+Host transfers and device operations use separate queues. To order them,
 synchronize between them before one reads data the other writes. A failed device
 channel does not fail host transfers, and a failed host transfer does not fail
 device channels. The resident progress kernel that serves host transfers and
-notifications keeps running while device GET/PUT kernels run, so calls that wait for
+notifications keeps running while device API kernels run, so calls that wait for
 the whole device do not return while the backend exists: `cudaDeviceSynchronize`,
 `cudaFree` and `cudaFreeHost`, for example. Synchronize the streams that run the
 device kernels and free device memory with `cudaFreeAsync` instead. With lazy module
@@ -101,7 +101,7 @@ finish within 10 seconds, the backend keeps its resources rather than hang. Stop
 your own persistent kernels before destroying a backend. View preparation needs no
 such device-wide wait.
 
-Prepare local and remote views once, then select a channel per GET or PUT call with
+Prepare local and remote views once, then select a channel per operation with
 `channel_id` in `[0, native_qp_count)`. GET uses the standard destination-first
 signature and requires no caller scratch. PUT uses the source-first signature
 `put(src, dst, bytes, channel, flags, status)`.
@@ -118,25 +118,25 @@ while (rc == NIXL_IN_PROG) {
 // Check rc == NIXL_SUCCESS before consuming data or reusing buffers.
 ```
 
-GET, PUT and getXferStatus support THREAD, WARP and BLOCK
+GET, PUT, atomicAdd and getXferStatus support THREAD, WARP and BLOCK
 cooperation with one-dimensional blocks. WARP calls require all 32 lanes of a
 full warp; BLOCK calls require every thread in the block. A collective call
 requires matching arguments and a shared status handle when one is supplied.
 GRID returns
 `NIXL_ERR_NOT_SUPPORTED`. `getPtr` returns nullptr because an RDMA registration
-does not provide a local mapping of remote memory. GPUNETIO atomicAdd and flush
-return `NIXL_ERR_NOT_SUPPORTED` in this implementation.
+does not provide a local mapping of remote memory. GPUNETIO flush
+returns `NIXL_ERR_NOT_SUPPORTED` in this implementation.
 
 GET and PUT validate the entire requested range before posting and split transfers
 above the SDK WQE limit into bounded chunks. A status covers the complete request.
 A successful submission returns `NIXL_IN_PROG`. Its status pointer is optional.
-Supply a status on the last GET or PUT in each channel's sequence and poll it to a
+Supply a status on the last operation in each channel's sequence and poll it to a
 terminal result. Its successful FIFO completion also covers earlier statusless
 requests on that channel. A supplied status can be polled in any order and reused
 once its request is final: retired by a status poll or on a failed channel;
 reusing it earlier returns
 `NIXL_ERR_REPOST_ACTIVE`. Until getXferStatus has returned a terminal result for
-a status, polling it or passing it to `get` or `put` reads the state of the channel that
+a status, polling it or passing it to `get`, `put` or `atomicAdd` reads the state of the channel that
 accepted the request, so the engine that owns the channel must still exist.
 After that engine is torn down, reset the status (`xferStatusH{}`) before using
 it again. Every CQE is checked in FIFO order, including those
@@ -155,7 +155,7 @@ Concurrent requests on different channels remain independent. A channel held by 
 
 getXferStatus acquires completed RDMA reads before reporting success.
 The completion path checks every CQE, including requests without a status.
-A nondeferred last GET or PUT publishes earlier deferred requests; polling its status
+A nondeferred submission publishes earlier deferred requests; polling its status
 provides their completion boundary.
 
 The backend-specific readSession extension retains its prepared-lane selector:
@@ -164,7 +164,7 @@ local/remote views. Omitted/empty selects channel 0. This selector only affects
 readSession; standard operations use their explicit channel argument. Rebuild
 experimental scalar callers using `get(dst, src, bytes, channel, flags, status)`;
 the earlier extra-scratch scalar overload has been removed. This native
-context uses device-view ABI 3, distinct from the earlier ABI 2 context layout.
+context uses device-view ABI 5 with a registered atomic result buffer.
 Rebuild device consumers with the matching backend; layout IDs are checked for
 exact equality.
 
@@ -183,8 +183,17 @@ That completion permits local source reuse. A remote GPU consumer requires its
 own visibility protocol before reading the target; local PUT completion alone
 provides no remote-kernel synchronization.
 
+`atomicAdd(value, counter, channel, flags, status)` adds to an aligned 64-bit
+counter in a registered remote region. Submit preceding PUTs on the same channel
+to order them before the increment. Each channel discards the previous counter
+value in a registered host slot owned by the backend. A zero increment still
+posts a fetch-add. The same FIFO completion and deferred submission rules apply.
+A failed request may have updated the counter. Check the remote state before
+retrying. Concurrent updates through other NICs or local CPU or GPU operations
+require separate platform guarantees.
+
 Device channels serve one peer per engine: the first remote view binds them to
-its peer's device GET/PUT QPs, and remote views of other peers return
+its peer's device API QPs, and remote views of other peers return
 `NIXL_ERR_NOT_SUPPORTED`. Host transfers still reach every peer. Re-preparing a
 bound channel does not reset its generation or credits. Views retain their MR pins while any channel is busy or failed, until safe teardown. A
 mismatched pool size between peers is rejected, not silently resized.

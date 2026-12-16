@@ -262,17 +262,8 @@ submitLocked(GpunetioDeviceLane *lane,
         lane, capacity, local_address, local_key, remote_address, remote_key, bytes, flags, status);
 }
 
-template<operation op>
 __device__ inline nixl_status_t
-submit(const memViewElem &local,
-       const memViewElem &remote,
-       size_t bytes,
-       unsigned channel,
-       uint64_t flags,
-       xferStatusH *status) {
-    if (flags & ~nixl::gpu::flags::defer) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
+validateStatus(xferStatusH *status) {
     if (status) {
         if (status->mode != exec_mode_t{} && status->mode != exec_mode_t::GPUNETIO_DIRECT) {
             return NIXL_ERR_INVALID_PARAM;
@@ -288,6 +279,24 @@ submit(const memViewElem &local,
                 gpunetio_lane_phase_failed) {
             return NIXL_ERR_REPOST_ACTIVE;
         }
+    }
+    return NIXL_SUCCESS;
+}
+
+template<operation op>
+__device__ inline nixl_status_t
+submit(const memViewElem &local,
+       const memViewElem &remote,
+       size_t bytes,
+       unsigned channel,
+       uint64_t flags,
+       xferStatusH *status) {
+    if (flags & ~nixl::gpu::flags::defer) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto status_check = validateStatus(status);
+    if (status_check != NIXL_SUCCESS) {
+        return status_check;
     }
     const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
     if (!validView(r, gpunetio_device_view_role_remote) || channel >= r->context->channel_count ||
@@ -331,6 +340,119 @@ submit(const memViewElem &local,
             // Unlock inside this branch before leaving the loop: same-warp callers may contend.
             const auto result =
                 submitLocked<op>(lane, la, le.key, ra, re.key, bytes, flags, status);
+            unlockLane(lane);
+            return result;
+        }
+    }
+}
+
+// The returned old counter value is deliberately discarded into the backend's Host MR.
+__device__ inline nixl_status_t
+submitAtomicLocked(GpunetioDeviceLane *lane,
+                   const GpunetioDeviceContext *context,
+                   uint64_t remote_address,
+                   uint32_t remote_key,
+                   uint64_t value,
+                   unsigned channel,
+                   uint64_t flags,
+                   xferStatusH *status) {
+    uint32_t capacity = lane->capacity;
+    if (lane->failed || !lane->qp || (!capacity && !compat::usesGpuSmDoorbell(lane->qp))) {
+        failLane(lane);
+        return NIXL_ERR_BACKEND;
+    }
+    if (!capacity) {
+        auto *cq = doca_gpu_dev_verbs_qp_get_cq_sq(lane->qp);
+        capacity = cq ? min(uint32_t(lane->qp->sq_wqe_num), cq->cqe_num) : 0;
+        if (capacity < 2) {
+            return NIXL_ERR_BACKEND;
+        }
+        // The result goes to Host memory. Keep MCST QPs uncached for later GETs.
+        if (!compat::needsDump(lane->qp)) {
+            lane->capacity = capacity;
+        }
+    }
+    if (lane->active_ticket == ~uint64_t{0} || lane->generation == ~uint64_t{0}) {
+        return NIXL_ERR_BACKEND;
+    }
+    ++lane->generation;
+    if (lane->active_ticket - lane->next_retire >= capacity - 1) {
+        publish(lane);
+        do {
+            if (progress(lane, lane->active_ticket) == NIXL_ERR_BACKEND) {
+                return NIXL_ERR_BACKEND;
+            }
+        } while (lane->active_ticket - lane->next_retire >= capacity - 1);
+    }
+    const auto ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(lane->qp, 1);
+    doca_gpu_dev_verbs_wqe_prepare_atomic(lane->qp,
+                                          doca_gpu_dev_verbs_get_wqe_ptr(lane->qp, ticket),
+                                          ticket,
+                                          DOCA_GPUNETIO_MLX5_OPCODE_ATOMIC_FA,
+                                          DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE,
+                                          remote_address,
+                                          remote_key,
+                                          context->atomic_results + channel * sizeof(uint64_t),
+                                          context->atomic_key,
+                                          sizeof(uint64_t),
+                                          value,
+                                          0);
+    doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(lane->qp, ticket, ticket);
+    lane->active_ticket = ticket + 1;
+    if (!(flags & nixl::gpu::flags::defer)) {
+        publish(lane);
+    }
+    if (status) {
+        *statusPayload(status) = {lane, ticket, NIXL_IN_PROG, 1};
+        status->mode = exec_mode_t::GPUNETIO_DIRECT;
+    }
+    return NIXL_IN_PROG;
+}
+
+__device__ inline nixl_status_t
+submitAtomic(uint64_t value,
+             const memViewElem &counter,
+             unsigned channel,
+             uint64_t flags,
+             xferStatusH *status) {
+    if (flags & ~nixl::gpu::flags::defer) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto status_check = validateStatus(status);
+    if (status_check != NIXL_SUCCESS) {
+        return status_check;
+    }
+    const auto *remote = static_cast<const GpunetioDeviceView *>(counter.mvh);
+    if (!validView(remote, gpunetio_device_view_role_remote) ||
+        channel >= remote->context->channel_count || counter.index >= remote->count ||
+        !remote->context->atomic_results) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto &element = remote->elems[counter.index];
+    uint64_t address;
+    if (!element.valid || element.peer_slot != gpunetio_remote_peer_slot ||
+        !rangeIsValid(element.base, element.length, counter.offset, sizeof(uint64_t), &address) ||
+        address % sizeof(uint64_t)) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    auto *lane = remote->context->channels + channel;
+    auto phase = deviceAtomic(lane->phase);
+    for (;;) {
+        uint32_t previous = phase.load(cuda::memory_order_acquire);
+        if (previous == gpunetio_lane_phase_failed) {
+            return NIXL_ERR_BACKEND;
+        }
+        if (previous == gpunetio_lane_phase_posting) {
+            return NIXL_ERR_NOT_ALLOWED;
+        }
+        if ((previous == gpunetio_lane_phase_idle || previous == gpunetio_lane_phase_posted) &&
+            phase.compare_exchange_weak(previous,
+                                        gpunetio_lane_phase_scalar,
+                                        cuda::memory_order_acquire,
+                                        cuda::memory_order_acquire)) {
+            // Complete and unlock within the winning branch for same-warp callers.
+            const auto result = submitAtomicLocked(
+                lane, remote->context, address, element.key, value, channel, flags, status);
             unlockLane(lane);
             return result;
         }
@@ -446,6 +568,30 @@ put(const memViewElem &src,
         nixl_status_t result = NIXL_IN_PROG;
         if (isLeader<level>()) {
             result = submit<operation::put>(src, dst, bytes, channel, flags, status);
+        }
+        result = broadcastStatus<level>(result);
+        if constexpr (level == level_t::WARP) {
+            sync<level>();
+        }
+        return result;
+    }
+#endif
+    return NIXL_ERR_NOT_SUPPORTED;
+}
+
+template<level_t level>
+__device__ nixl_status_t
+atomicAdd(uint64_t value,
+          const memViewElem &counter,
+          unsigned channel,
+          uint64_t flags,
+          xferStatusH *status) {
+#if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
+    if constexpr (level != level_t::GRID) {
+        sync<level>();
+        nixl_status_t result = NIXL_IN_PROG;
+        if (isLeader<level>()) {
+            result = submitAtomic(value, counter, channel, flags, status);
         }
         result = broadcastStatus<level>(result);
         if constexpr (level == level_t::WARP) {

@@ -17,7 +17,7 @@ struct doca_gpu_dev_verbs_qp;
 
 namespace nixl::gpu::impl::gpunetio {
 
-constexpr uint32_t gpunetio_device_view_abi_version = 3;
+constexpr uint32_t gpunetio_device_view_abi_version = 5;
 constexpr uint32_t gpunetio_device_view_role_local = 1;
 constexpr uint32_t gpunetio_device_view_role_remote = 2;
 constexpr uint32_t gpunetio_local_peer_slot = ~uint32_t{0};
@@ -38,7 +38,7 @@ struct alignas(16) GpunetioDeviceLane {
     alignas(8) uint64_t next_retire;
     alignas(4) uint32_t phase;
     alignas(4) uint32_t failed;
-    // Standard GET/PUT queue capacity, cached only for a need_mcst=false QP.
+    // GET/PUT/atomic queue capacity, cached only for a need_mcst=false QP.
     // MCST QPs keep it zero so later GETs recheck consistency. The host initializes it to zero.
     alignas(4) uint32_t capacity;
 };
@@ -49,6 +49,8 @@ struct GpunetioDeviceContext {
     GpunetioDeviceLane *lane;
     GpunetioDeviceLane *channels;
     uint32_t channel_count;
+    uint32_t atomic_key;
+    uint64_t atomic_results;
 };
 
 struct GpunetioViewElem {
@@ -78,6 +80,10 @@ struct GpunetioStatusPayload {
     uint32_t initialized;
 };
 
+static_assert(sizeof(GpunetioDeviceContext) == 32);
+static_assert(offsetof(GpunetioDeviceContext, channel_count) == 16);
+static_assert(offsetof(GpunetioDeviceContext, atomic_key) == 20);
+static_assert(offsetof(GpunetioDeviceContext, atomic_results) == 24);
 static_assert(sizeof(GpunetioViewElem) == 32);
 static_assert(sizeof(GpunetioStatusPayload) == 24);
 static_assert(sizeof(GpunetioStatusPayload) <= 60);
