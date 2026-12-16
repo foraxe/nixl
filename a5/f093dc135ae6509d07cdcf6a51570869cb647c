@@ -1,0 +1,37 @@
+benchmark/nixlbench/meson.build
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 376-379,383
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 95-98,110-113
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_146e4cdba4431d 8-9,22
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 17,19,24,27-29,50-52,65,67,71,73,80-81,85,91-92,107,110,136,147,151,154,188,194,197,200,211,217,275,277-278,302-303,309,313-315,320,330,333,336,338,465,469-470,473-474,479,482,485,488,506,511
+  s_f4ecdc97fbe5c3::t_19b33bd58bf083 74-75,122,226,280,352-353,376,380,383,386,402,407,426-428,434,443,446,449,451,490,497,503,525-526,533-534,536,538,541,543,545
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_50452b1d07a678 259-269,271-279,283-292
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 21-24,26-30,32,36,38,48-51,56,60,65-66,69-70,72-73,78-79,81,90,92-101
+  s_f4ecdc97fbe5c3::t_19b33bd58bf083 20,86-89,91
+src/api/device/gpu/impl/gpunetio/device_gpunetio_compat.cuh
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 17-24,26-39,41,44-48,50-51,106
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_f4ecdc97fbe5c3::t_19b33bd58bf083 61,246,260
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 63,66-67,69-71,78,83,122,133,149,247,252-253,256-258,265,277,280,337,341,348,356,369,374,377
+src/api/device/gpu/impl/gpunetio/device_gpunetio_batch.cuh
+  s_f4ecdc97fbe5c3::t_901a72d4c4399b 12,14-15,53-58,105-108,114,118,124,132-135,144,159,163,169-170,174-175,195,200,202-203,230,238,240,249,253,255,271-273,275,294,298-299,327,330,333-334,339,345,357-359,365,367-369,381,387-389,402,405-427
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a5f093dc135ae6509d07cdcf6a51570869cb647c",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
