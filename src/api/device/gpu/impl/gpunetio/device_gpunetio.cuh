@@ -507,6 +507,8 @@ __device__ nixl_status_t
 flush(nixlMemViewH remote, unsigned channel) {
 #if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
     if constexpr (level != level_t::GRID) {
+        // All participants submit their prior work before the leader takes the prefix.
+        sync<level>();
         nixl_status_t result = NIXL_IN_PROG;
         if (isLeader<level>()) {
             result = flushChannel(remote, channel);
