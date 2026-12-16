@@ -1,0 +1,61 @@
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_54e6a3ebac85b3::t_9dbcba674f41b1 256-267
+src/plugins/gpunetio/gpunetio_backend.h
+  s_54e6a3ebac85b3::t_fe0d7eaf68ff69 246-247
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_54e6a3ebac85b3::t_d9c9cf7c151636 743-749
+  s_54e6a3ebac85b3::t_068d212046b708 789-790
+  s_54e6a3ebac85b3::t_b86ad141ccdd31 796-798
+  s_54e6a3ebac85b3::t_1f403b4eee05b7 825-826
+  s_54e6a3ebac85b3::t_f282551295d80c 28-49
+  s_54e6a3ebac85b3::t_9afe2ce16b5582 766-770
+  s_54e6a3ebac85b3::t_b16c7e308a4faf 847-848
+  s_54e6a3ebac85b3::t_342b0e91759865 494
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_bd39fdef64918f 2298-2300
+  s_54e6a3ebac85b3::t_a5a67b26512dcf 42,2899
+  s_54e6a3ebac85b3::t_5bb43a5dc005c6 2646-2647
+  s_54e6a3ebac85b3::t_b5b8b5b07be2bc 43-57
+  s_54e6a3ebac85b3::t_d00d5038afd5f5 28,31
+  s_54e6a3ebac85b3::t_710edb270817f8 2809
+  s_54e6a3ebac85b3::t_e5a56a40a94937 2903
+  s_54e6a3ebac85b3::t_209ace3dbc0549 2900-2902,2904-2931
+  s_54e6a3ebac85b3::t_366d5e8020c5fb 2898
+  s_54e6a3ebac85b3::t_4ac490e8189d22 2807
+  s_54e6a3ebac85b3::t_243960504442fe 2732-2734,2808
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "22fde31c48cb912a8bea0fdd84e591eaf4d37884",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_068d212046b708": 41,
+    "t_1f403b4eee05b7": 41,
+    "t_209ace3dbc0549": 41,
+    "t_243960504442fe": 41,
+    "t_5bb43a5dc005c6": 41,
+    "t_710edb270817f8": 41,
+    "t_9afe2ce16b5582": 41,
+    "t_9dbcba674f41b1": 41,
+    "t_b16c7e308a4faf": 41,
+    "t_b5b8b5b07be2bc": 41,
+    "t_b86ad141ccdd31": 41,
+    "t_bd39fdef64918f": 41,
+    "t_d00d5038afd5f5": 41,
+    "t_d9c9cf7c151636": 43,
+    "t_e5a56a40a94937": 43,
+    "t_f282551295d80c": 41,
+    "t_fe0d7eaf68ff69": 41
+  }
+}
