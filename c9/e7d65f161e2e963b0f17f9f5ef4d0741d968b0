@@ -1,0 +1,33 @@
+meson_options.txt
+  s_f4ecdc97fbe5c3::t_9aed67688efb6d 43-44
+src/bindings/cute/build.py
+  s_f4ecdc97fbe5c3::t_9aed67688efb6d 19-24,117
+  s_f4ecdc97fbe5c3::t_8b6e6462dc1182 52-54
+src/bindings/cute/meson.build
+  s_f4ecdc97fbe5c3::t_9aed67688efb6d 15,18-19,33
+src/bindings/cute/README.md
+  s_f4ecdc97fbe5c3::t_9aed67688efb6d 63-66
+test/python/test_cute_packaging.py
+  s_f4ecdc97fbe5c3::t_8b6e6462dc1182 195-196,200-201
+  s_f4ecdc97fbe5c3::t_9aed67688efb6d 189-194,197-199,202-203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c9e7d65f161e2e963b0f17f9f5ef4d0741d968b0",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_8b6e6462dc1182": 496,
+    "t_9aed67688efb6d": 496
+  }
+}
