@@ -1,0 +1,38 @@
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_c8321a137f983f 55-62
+  s_f4ecdc97fbe5c3::t_0d5a949d4c487e 52-53
+test/gtest/unit/meson.build
+  s_f4ecdc97fbe5c3::t_0d5a949d4c487e 81-92,98
+test/gtest/unit/agent/agent.cpp
+  s_f4ecdc97fbe5c3::t_03b8918bda25ef 20,23,45-46,2914-3041,3046-3081
+  s_f4ecdc97fbe5c3::t_0d5a949d4c487e 25,47,3042-3045
+  s_f4ecdc97fbe5c3::t_6aa8548f097403 3082
+meson.build
+  s_f4ecdc97fbe5c3::t_de53f27856fb7e 720
+src/api/cpp/backend/backend_descriptor_policy.h
+  s_f4ecdc97fbe5c3::t_3177a0a0a35772 1-25
+src/core/nixl_agent.cpp
+  s_f4ecdc97fbe5c3::t_5eca949d2954e4 31,1026-1029
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_62dc84b6bbec96 23,25,27-32
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_f4ecdc97fbe5c3::t_87bec9851563e9 150-151,154,157
+test/gtest/mocks/mock_backend_plugin.cpp
+  s_f4ecdc97fbe5c3::t_d7924ebbf7d32e 19,24-43,46-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "ace61d9a59be1519c2c31dea0eacb51215ea91a1",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
