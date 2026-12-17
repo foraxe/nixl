@@ -1,0 +1,35 @@
+benchmark/nixlbench/src/utils/utils.h
+  s_f4ecdc97fbe5c3::t_15793226a169d3 238-239
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_d6d93793ef1ef3 1433-1434
+benchmark/nixlbench/src/worker/nixl/nixl_worker.cpp
+  s_f4ecdc97fbe5c3::t_1bfcc149002237 2944-2954,2959-2963,2970-2974
+  s_f4ecdc97fbe5c3::t_15793226a169d3 305-306
+  s_f4ecdc97fbe5c3::t_3a4e903af63fb4 303-304
+test/unit/plugins/gpunetio/nixl_gpunetio_teardown_test.cpp
+  s_f4ecdc97fbe5c3::t_821451a9ef0e9f 43-45,99-103,264-276,278-290,292-298,300-346,348-434,441-445,466,496-501
+  s_f4ecdc97fbe5c3::t_d232da0798014f 277,291,299,347,467-474
+.gitlab/test_nixlbench.sh
+  s_f4ecdc97fbe5c3::t_d232da0798014f 278-312,318
+  s_f4ecdc97fbe5c3::t_15793226a169d3 330-332,334-337
+  s_f4ecdc97fbe5c3::t_1bfcc149002237 261-277,333
+  s_f4ecdc97fbe5c3::t_842771801f889e 338
+benchmark/nixlbench/src/utils/utils.cpp
+  s_f4ecdc97fbe5c3::t_15793226a169d3 308-309,477-478,867-877,1444-1447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "2e20de493c35e14faee8097f9a5559bce777a338",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
