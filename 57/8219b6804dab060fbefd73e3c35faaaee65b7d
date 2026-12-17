@@ -1,0 +1,26 @@
+src/bindings/cute/README.md
+  s_8d895b058e397c::t_b23a13d0391703 52-63
+examples/python/cute/compute_put.py
+  s_8d895b058e397c::t_1d01516a628a6d 182-194,198-202,221-237,241,246-254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "578219b6804dab060fbefd73e3c35faaaee65b7d",
+  "prompts": {},
+  "sessions": {
+    "s_8d895b058e397c": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "f951d420-44d2-48ee-931c-58ee764d1765",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2b291f0db5d37c": 2,
+    "t_575ef8cc075db4": 1,
+    "t_b23a13d0391703": 18
+  }
+}
