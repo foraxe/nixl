@@ -344,18 +344,6 @@ submit(const memViewElem &local,
     if (flags & ~nixl::gpu::flags::defer) {
         return NIXL_ERR_INVALID_PARAM;
     }
-    // Validation reads the views, then their elements and the lane. None of it is in L1 after
-    // the previous call's acquire, so each level's loads are issued together, before any of
-    // its checks: two L2 round trips instead of one per dependent field.
-    const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
-    const auto *l = static_cast<const GpunetioDeviceView *>(local.mvh);
-    GpunetioDeviceView rv{}, lv{};
-    if (r) {
-        rv = *r;
-    }
-    if (l) {
-        lv = *l;
-    }
     if (status) {
         if (status->mode != exec_mode_t{} && status->mode != exec_mode_t::GPUNETIO_DIRECT) {
             return NIXL_ERR_INVALID_PARAM;
@@ -372,6 +360,21 @@ submit(const memViewElem &local,
             return NIXL_ERR_REPOST_ACTIVE;
         }
     }
+    // Validation reads the ABI prefixes, then the views, their elements and the lane.
+    // After the previous call's acquire, issue each level's loads together before its
+    // checks to avoid a separate dependent load for every field.
+    const auto *remote_abi = static_cast<const uint32_t *>(remote.mvh);
+    const auto *local_abi = static_cast<const uint32_t *>(local.mvh);
+    // Only the ABI field is shared with older, shorter view layouts. Check it before
+    // reading the current layout, including ABI 5's trailing channel pointer.
+    if (!remote_abi || !local_abi || *remote_abi != gpunetio_device_view_abi_version ||
+        *local_abi != gpunetio_device_view_abi_version) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
+    const auto *l = static_cast<const GpunetioDeviceView *>(local.mvh);
+    const GpunetioDeviceView rv = *r;
+    const GpunetioDeviceView lv = *l;
     if (!r || !l || !bytes || !validView(rv, gpunetio_device_view_role_remote) ||
         !validView(lv, gpunetio_device_view_role_local) || remote.index >= rv.count ||
         local.index >= lv.count || lv.context_cookie != rv.context_cookie ||

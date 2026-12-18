@@ -114,6 +114,60 @@ transfer(nixlMemViewH local,
     __threadfence_system();
 }
 
+// A mismatched backend may provide only the ABI prefix. Under Compute Sanitizer this
+// allocation also checks that rejection reads no current-layout fields beyond that prefix.
+__global__ void
+abiRejections(const uint32_t *prefix, int *error) {
+    using namespace nixl::gpu;
+    using namespace nixl::gpu::impl::gpunetio;
+    GpunetioDeviceLane lane{};
+    GpunetioViewElem element{};
+    element.base = reinterpret_cast<uint64_t>(prefix);
+    element.length = 64;
+    element.valid = 1;
+    GpunetioDeviceView current{};
+    current.abi_version = gpunetio_device_view_abi_version;
+    current.context_cookie = 1;
+    current.channels = &lane;
+    current.channel_count = 1;
+    current.elems = &element;
+    current.count = 1;
+    auto old_view = const_cast<uint32_t *>(prefix);
+    current.role = gpunetio_device_view_role_local;
+    element.peer_slot = gpunetio_local_peer_slot;
+    if (submit<operation::put, level_t::THREAD>(
+            {&current, 0, 0}, {old_view, 0, 0}, 64, 0, 0, nullptr) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 23);
+    }
+    current.role = gpunetio_device_view_role_remote;
+    element.peer_slot = gpunetio_remote_peer_slot;
+    if (submit<operation::put, level_t::THREAD>(
+            {old_view, 0, 0}, {&current, 0, 0}, 64, 0, 0, nullptr) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 24);
+    }
+}
+
+void
+checkAbiRejections(int *device_error) {
+    uint32_t *abi_prefix = nullptr;
+    check(cudaMalloc(&abi_prefix, sizeof(uint32_t)), "allocate ABI prefix");
+    for (uint32_t version : {uint32_t{3}, uint32_t{4}, uint32_t{6}}) {
+        check(cudaMemcpy(abi_prefix, &version, sizeof(version), cudaMemcpyHostToDevice),
+              "copy ABI prefix");
+        check(cudaMemset(device_error, 0, sizeof(int)), "reset ABI result");
+        abiRejections<<<1, 1>>>(abi_prefix, device_error);
+        check(cudaGetLastError(), "launch ABI rejection");
+        check(cudaDeviceSynchronize(), "complete ABI rejection");
+        int error = 0;
+        check(cudaMemcpy(&error, device_error, sizeof(error), cudaMemcpyDeviceToHost),
+              "read ABI rejection result");
+        if (error) {
+            fail("ABI rejection device status " + std::to_string(error));
+        }
+    }
+    check(cudaFree(abi_prefix), "free ABI prefix");
+}
+
 // Deferred and multi-chunk shapes must fail before reserving a WQE; the lane stays usable.
 __global__ void
 bfRejections(nixlMemViewH local, nixlMemViewH remote, int *error) {
@@ -151,6 +205,14 @@ launch(nixlMemViewH local,
 
 int
 main(int argc, char **argv) {
+    if (argc == 2 && std::string(argv[1]) == "--abi-only") {
+        int *device_error = nullptr;
+        check(cudaMalloc(&device_error, sizeof(int)), "allocate ABI result");
+        checkAbiRejections(device_error);
+        check(cudaFree(device_error), "free ABI result");
+        std::cout << "PASS ABI prefix rejection\n";
+        return 0;
+    }
     if (argc != 8 && argc != 9) {
         std::cerr << "usage: " << argv[0]
                   << " <rdma-device> <oob-interface> <gid-index> <base-port>"
@@ -181,6 +243,8 @@ main(int argc, char **argv) {
         check(cudaSetDevice(source_gpu), "select source GPU");
         check(cudaMalloc(&source, allocation), "allocate source");
         check(cudaMalloc(&device_error, sizeof(int)), "allocate result");
+
+        checkAbiRejections(device_error);
 
         // Load PUT kernels before starting the resident backend progress kernel.
         cudaFuncAttributes attributes{};
