@@ -46,9 +46,26 @@ rangeIsValid(uint64_t base, uint64_t length, size_t offset, size_t bytes, uint64
 }
 
 __device__ inline bool
-validView(const GpunetioDeviceView *view, uint32_t role) {
-    return view && view->abi_version == gpunetio_device_view_abi_version && view->role == role &&
-        view->context_cookie && view->context && view->context->channels && view->elems;
+validView(const GpunetioDeviceView &view, uint32_t role) {
+    return view.abi_version == gpunetio_device_view_abi_version && view.role == role &&
+        view.context_cookie && view.channels && view.elems;
+}
+
+// Copies the fields of a view that standard operations use. They all lie in the first
+// gpunetio_device_view_min_size bytes, which a backend of any ABI since 3 allocates, so
+// validView() rejects another ABI's view without a read past its end.
+__device__ inline GpunetioDeviceView
+standardView(const GpunetioDeviceView &view) {
+    GpunetioDeviceView copy{};
+    copy.abi_version = view.abi_version;
+    copy.role = view.role;
+    copy.count = view.count;
+    copy.context_cookie = view.context_cookie;
+    copy.execution_gpu = view.execution_gpu;
+    copy.channel_count = view.channel_count;
+    copy.elems = view.elems;
+    copy.channels = view.channels;
+    return copy;
 }
 
 #if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
@@ -87,12 +104,12 @@ unlockLane(GpunetioDeviceLane *lane) {
 // before taking the lane, and the regular-doorbell path compiles without BlueFlame code.
 template<bool blue_flame>
 __device__ inline void
-publish(GpunetioDeviceLane *lane) {
+publish(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp) {
     // BlueFlame PUTs are always published inline, never deferred.
     if (!blue_flame && lane->active_ticket != lane->next_retire) {
         doca_gpu_dev_verbs_submit<owned_qp_mode,
                                   DOCA_GPUNETIO_VERBS_SYNC_SCOPE_GPU,
-                                  DOCA_GPUNETIO_VERBS_NIC_HANDLER_GPU_SM_DB>(lane->qp,
+                                  DOCA_GPUNETIO_VERBS_NIC_HANDLER_GPU_SM_DB>(qp,
                                                                              lane->active_ticket);
     }
 }
@@ -100,19 +117,19 @@ publish(GpunetioDeviceLane *lane) {
 // The scalar owner checks every CQE. Polling only the target would skip earlier errors.
 template<bool blue_flame>
 __device__ inline nixl_status_t
-progress(GpunetioDeviceLane *lane, uint64_t target) {
+progress(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp, uint64_t target) {
     uint64_t next = lane->next_retire;
     nixl_status_t result = NIXL_SUCCESS;
     while (next < target) {
         // On success the SDK has issued its NIC acquire fence and advanced cqe_ci.
-        int rc = compat::pollOne<owned_qp_mode>(lane->qp, next);
+        int rc = compat::pollOne<owned_qp_mode>(qp, next);
         if (blue_flame && rc == EBUSY) {
             // Amortize lane acquisition for BlueFlame latency. Keep status
             // queries bounded so other producers can acquire the lane.
             constexpr int maxPolls = 64;
 #pragma unroll 1
             for (int i = 1; i < maxPolls && rc == EBUSY; ++i) {
-                rc = compat::pollOne<owned_qp_mode>(lane->qp, next);
+                rc = compat::pollOne<owned_qp_mode>(qp, next);
             }
         }
         if (rc == EBUSY) {
@@ -141,6 +158,7 @@ enum class operation { get, put };
 template<operation op, bool append_dump, bool blue_flame>
 __device__ inline nixl_status_t
 submitLockedImpl(GpunetioDeviceLane *lane,
+                 doca_gpu_dev_verbs_qp *qp,
                  uint32_t capacity,
                  uint64_t local_address,
                  uint32_t local_key,
@@ -175,10 +193,10 @@ submitLockedImpl(GpunetioDeviceLane *lane,
         // Retire before reserve: the SDK availability wait does not propagate CQ errors.
         if (lane->active_ticket - lane->next_retire >= capacity - 1) {
             // A full queue may hold deferred WQEs; nothing is added while waiting.
-            publish<blue_flame>(lane);
+            publish<blue_flame>(lane, qp);
             do {
                 // Retire every completed CQE, not just one, before checking capacity again.
-                if (progress<blue_flame>(lane, lane->active_ticket) == NIXL_ERR_BACKEND) {
+                if (progress<blue_flame>(lane, qp, lane->active_ticket) == NIXL_ERR_BACKEND) {
                     return NIXL_ERR_BACKEND;
                 }
             } while (lane->active_ticket - lane->next_retire >= capacity - 1);
@@ -187,12 +205,15 @@ submitLockedImpl(GpunetioDeviceLane *lane,
         const size_t chunk = remaining < DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE ?
             remaining :
             DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE;
-        ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(lane->qp, 1);
-        auto *wqe = doca_gpu_dev_verbs_get_wqe_ptr(lane->qp, ticket);
+        // The capacity check above retired this slot's previous WQE, which is what the SDK's
+        // availability check would poll the CQ for.
+        ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(
+            qp, 1, DOCA_GPUNETIO_VERBS_GPU_CODE_OPT_SKIP_AVAILABILITY_CHECK);
+        auto *wqe = doca_gpu_dev_verbs_get_wqe_ptr(qp, ticket);
         // Signal each transfer; completion is checked in FIFO order.
         constexpr auto ctrl = DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE;
         if constexpr (op == operation::get) {
-            doca_gpu_dev_verbs_wqe_prepare_read(lane->qp,
+            doca_gpu_dev_verbs_wqe_prepare_read(qp,
                                                 wqe,
                                                 ticket,
                                                 ctrl,
@@ -203,7 +224,7 @@ submitLockedImpl(GpunetioDeviceLane *lane,
                                                 chunk);
         } else if constexpr (op == operation::put) {
             auto prepare = [&](doca_gpu_dev_verbs_wqe *dst) {
-                doca_gpu_dev_verbs_wqe_prepare_write(lane->qp,
+                doca_gpu_dev_verbs_wqe_prepare_write(qp,
                                                      dst,
                                                      ticket,
                                                      DOCA_GPUNETIO_MLX5_OPCODE_RDMA_WRITE,
@@ -225,21 +246,21 @@ submitLockedImpl(GpunetioDeviceLane *lane,
                 if (stage) {
                     prepare(&staged);
                 }
-                doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(lane->qp, ticket, ticket);
+                doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(qp, ticket, ticket);
                 lane->active_ticket = ticket + 1;
                 // Both submissions release this thread's payload and SQ stores at GPU scope
                 // before the BlueFlame copy or the doorbell (see putReleaseScope).
                 if (stage) {
                     doca_gpu_dev_verbs_submit_bf<owned_qp_mode, DOCA_GPUNETIO_VERBS_SYNC_SCOPE_GPU>(
-                        lane->qp, ticket + 1, &staged);
+                        qp, ticket + 1, &staged);
                 } else {
                     doca_gpu_dev_verbs_submit_db<owned_qp_mode, DOCA_GPUNETIO_VERBS_SYNC_SCOPE_GPU>(
-                        lane->qp, ticket + 1);
+                        qp, ticket + 1);
                 }
                 break;
             }
         }
-        doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(lane->qp, ticket, ticket);
+        doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(qp, ticket, ticket);
         lane->active_ticket = ticket + 1;
         offset += chunk;
     } while (offset < bytes);
@@ -247,26 +268,27 @@ submitLockedImpl(GpunetioDeviceLane *lane,
         // DUMP reads and discards one local byte; the GET destination stays registered
         // until this final CQE completes. Check READ and DUMP errors in the same FIFO.
         if (lane->active_ticket - lane->next_retire >= capacity - 1) {
-            publish<blue_flame>(lane);
+            publish<blue_flame>(lane, qp);
             do {
-                if (progress<blue_flame>(lane, lane->active_ticket) == NIXL_ERR_BACKEND) {
+                if (progress<blue_flame>(lane, qp, lane->active_ticket) == NIXL_ERR_BACKEND) {
                     return NIXL_ERR_BACKEND;
                 }
             } while (lane->active_ticket - lane->next_retire >= capacity - 1);
         }
-        ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(lane->qp, 1);
-        doca_gpu_dev_verbs_wqe_prepare_dump(lane->qp,
-                                            doca_gpu_dev_verbs_get_wqe_ptr(lane->qp, ticket),
+        ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(
+            qp, 1, DOCA_GPUNETIO_VERBS_GPU_CODE_OPT_SKIP_AVAILABILITY_CHECK);
+        doca_gpu_dev_verbs_wqe_prepare_dump(qp,
+                                            doca_gpu_dev_verbs_get_wqe_ptr(qp, ticket),
                                             ticket,
                                             DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE,
                                             local_address,
                                             local_key,
                                             1);
-        doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(lane->qp, ticket, ticket);
+        doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(qp, ticket, ticket);
         lane->active_ticket = ticket + 1;
     }
     if (!(flags & nixl::gpu::flags::defer)) {
-        publish<blue_flame>(lane);
+        publish<blue_flame>(lane, qp);
     }
     if (status) {
         auto *payload = statusPayload(status);
@@ -279,6 +301,7 @@ submitLockedImpl(GpunetioDeviceLane *lane,
 template<operation op, bool blue_flame>
 __device__ inline nixl_status_t
 submitLocked(GpunetioDeviceLane *lane,
+             doca_gpu_dev_verbs_qp *qp,
              uint64_t local_address,
              uint32_t local_key,
              uint64_t remote_address,
@@ -289,20 +312,21 @@ submitLocked(GpunetioDeviceLane *lane,
     // A bound lane keeps its QP, and a rebind writes a fresh lane, so the QP is checked
     // only until a GET or PUT on a need_mcst=false QP stores its capacity.
     uint32_t capacity = lane->capacity;
-    if (lane->failed || !lane->qp || (!capacity && !compat::usesGpuSmDoorbell(lane->qp))) {
+    if (lane->failed || !qp || (!capacity && !compat::usesGpuSmDoorbell(qp))) {
         failLane(lane);
         return NIXL_ERR_BACKEND;
     }
     if (!capacity) {
-        auto *cq = doca_gpu_dev_verbs_qp_get_cq_sq(lane->qp);
-        capacity = cq ? min(uint32_t(lane->qp->sq_wqe_num), cq->cqe_num) : 0;
+        auto *cq = doca_gpu_dev_verbs_qp_get_cq_sq(qp);
+        capacity = cq ? min(uint32_t(qp->sq_wqe_num), cq->cqe_num) : 0;
         if (capacity < 2) {
             return NIXL_ERR_BACKEND;
         }
-        if (compat::needsDump(lane->qp)) {
+        if (compat::needsDump(qp)) {
             // Leave capacity uncached: older ABI-3 consumers must still check MCST.
             constexpr bool append_dump = op == operation::get;
             return submitLockedImpl<op, append_dump, blue_flame>(lane,
+                                                                 qp,
                                                                  capacity,
                                                                  local_address,
                                                                  local_key,
@@ -314,8 +338,16 @@ submitLocked(GpunetioDeviceLane *lane,
         }
         lane->capacity = capacity;
     }
-    return submitLockedImpl<op, false, blue_flame>(
-        lane, capacity, local_address, local_key, remote_address, remote_key, bytes, flags, status);
+    return submitLockedImpl<op, false, blue_flame>(lane,
+                                                   qp,
+                                                   capacity,
+                                                   local_address,
+                                                   local_key,
+                                                   remote_address,
+                                                   remote_key,
+                                                   bytes,
+                                                   flags,
+                                                   status);
 }
 
 template<operation op, level_t level>
@@ -328,6 +360,18 @@ submit(const memViewElem &local,
        xferStatusH *status) {
     if (flags & ~nixl::gpu::flags::defer) {
         return NIXL_ERR_INVALID_PARAM;
+    }
+    // Validation reads the views, then their elements and the lane. None of it is in L1 after
+    // the previous call's acquire, so each level's loads are issued together, before any of
+    // its checks: two L2 round trips instead of one per dependent field.
+    const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
+    const auto *l = static_cast<const GpunetioDeviceView *>(local.mvh);
+    GpunetioDeviceView rv{}, lv{};
+    if (r) {
+        rv = standardView(*r);
+    }
+    if (l) {
+        lv = standardView(*l);
     }
     if (status) {
         if (status->mode != exec_mode_t{} && status->mode != exec_mode_t::GPUNETIO_DIRECT) {
@@ -345,39 +389,36 @@ submit(const memViewElem &local,
             return NIXL_ERR_REPOST_ACTIVE;
         }
     }
-    const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
-    if (!validView(r, gpunetio_device_view_role_remote) || channel >= r->context->channel_count ||
-        remote.index >= r->count || !bytes) {
+    if (!r || !l || !bytes || !validView(rv, gpunetio_device_view_role_remote) ||
+        !validView(lv, gpunetio_device_view_role_local) || remote.index >= rv.count ||
+        local.index >= lv.count || lv.context_cookie != rv.context_cookie ||
+        lv.execution_gpu != rv.execution_gpu || lv.channels != rv.channels ||
+        channel >= rv.channel_count) {
         return NIXL_ERR_INVALID_PARAM;
     }
-    const auto &re = r->elems[remote.index];
-    uint64_t ra, la;
-    if (!re.valid || re.peer_slot != gpunetio_remote_peer_slot ||
-        !rangeIsValid(re.base, re.length, remote.offset, bytes, &ra)) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
-    const auto *l = static_cast<const GpunetioDeviceView *>(local.mvh);
-    if (!validView(l, gpunetio_device_view_role_local) || local.index >= l->count ||
-        l->context_cookie != r->context_cookie || l->execution_gpu != r->execution_gpu ||
-        l->context->channels != r->context->channels) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
-    const auto &le = l->elems[local.index];
-    if (!le.valid || le.peer_slot != gpunetio_local_peer_slot ||
-        !rangeIsValid(le.base, le.length, local.offset, bytes, &la)) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
-    auto *lane = r->context->channels + channel;
-    // The host sets the doorbell mode when it binds the lane: read it once, outside the lock.
+    auto *lane = rv.channels + channel;
+    // The host sets the QP and the doorbell mode when it binds the lane: read both once,
+    // before taking the lane, so the locked path does not wait for them.
+    auto *const qp = lane->qp;
     const bool blue_flame = lane->blue_flame;
+    const GpunetioViewElem re = rv.elems[remote.index];
+    const GpunetioViewElem le = lv.elems[local.index];
     // A THREAD producer needs no fence of its own: the SDK's GPU-scope release before the
     // doorbell covers its source stores, and a deferred PUT reaches a later publisher through
     // the lane's release/acquire (see putReleaseScope).
     auto phase = deviceAtomic(lane->phase);
+    // The first load is issued with the element loads, before their checks.
+    uint32_t previous = phase.load(cuda::memory_order_acquire);
+    uint64_t ra, la;
+    if (!re.valid || re.peer_slot != gpunetio_remote_peer_slot ||
+        !rangeIsValid(re.base, re.length, remote.offset, bytes, &ra) || !le.valid ||
+        le.peer_slot != gpunetio_local_peer_slot ||
+        !rangeIsValid(le.base, le.length, local.offset, bytes, &la)) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
     // Retry without sleeping: a nanosleep backoff measured slower
     // with 128 THREAD callers sharing one channel.
-    for (;;) {
-        uint32_t previous = phase.load(cuda::memory_order_acquire);
+    for (;; previous = phase.load(cuda::memory_order_acquire)) {
         if (previous == gpunetio_lane_phase_failed) {
             return NIXL_ERR_BACKEND;
         }
@@ -391,8 +432,8 @@ submit(const memViewElem &local,
                                         cuda::memory_order_acquire)) {
             // Unlock inside this branch before leaving the loop: same-warp callers may contend.
             const auto result = blue_flame ?
-                submitLocked<op, true>(lane, la, le.key, ra, re.key, bytes, flags, status) :
-                submitLocked<op, false>(lane, la, le.key, ra, re.key, bytes, flags, status);
+                submitLocked<op, true>(lane, qp, la, le.key, ra, re.key, bytes, flags, status) :
+                submitLocked<op, false>(lane, qp, la, le.key, ra, re.key, bytes, flags, status);
             unlockLane(lane);
             return result;
         }
@@ -409,39 +450,40 @@ pollStatus(xferStatusH &status) {
         return static_cast<nixl_status_t>(payload->cached_status);
     }
     auto *lane = payload->lane;
+    // Bound-lane constants, read before the acquires below (see submit).
+    auto *const qp = lane->qp;
+    const bool blue_flame = lane->blue_flame;
     if (payload->ticket < deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire)) {
         payload->cached_status = NIXL_SUCCESS;
         return NIXL_SUCCESS;
     }
     auto phase = deviceAtomic(lane->phase);
-    uint32_t previous = phase.load(cuda::memory_order_acquire);
-    if (previous == gpunetio_lane_phase_failed) {
-        // Acquiring FAILED also acquires the successfully checked prefix before the error.
-        const auto result =
-            payload->ticket < deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire) ?
-            NIXL_SUCCESS :
-            NIXL_ERR_BACKEND;
-        payload->cached_status = result;
-        return result;
-    }
-    if (previous != gpunetio_lane_phase_posted) {
-        return NIXL_IN_PROG;
-    }
-    const bool blue_flame = lane->blue_flame;
+    // Only a POSTED lane has requests to retire: exchange it directly. A failed exchange
+    // returns the phase, with the same acquire as a load.
+    uint32_t previous = gpunetio_lane_phase_posted;
     if (!phase.compare_exchange_strong(previous,
                                        gpunetio_lane_phase_scalar,
                                        cuda::memory_order_acquire,
                                        cuda::memory_order_acquire)) {
+        if (previous == gpunetio_lane_phase_failed) {
+            // Acquiring FAILED also acquires the successfully checked prefix before the error.
+            const auto result =
+                payload->ticket < deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire) ?
+                NIXL_SUCCESS :
+                NIXL_ERR_BACKEND;
+            payload->cached_status = result;
+            return result;
+        }
         return NIXL_IN_PROG;
     }
     // Retire every completed CQE, not only this request's, so other pollers resolve
     // on the lock-free fast path. A failure after this request keeps its success.
     if (blue_flame) {
-        publish<true>(lane);
-        progress<true>(lane, lane->active_ticket);
+        publish<true>(lane, qp);
+        progress<true>(lane, qp, lane->active_ticket);
     } else {
-        publish<false>(lane);
-        progress<false>(lane, lane->active_ticket);
+        publish<false>(lane, qp);
+        progress<false>(lane, qp, lane->active_ticket);
     }
     nixl_status_t result = NIXL_IN_PROG;
     if (payload->ticket < lane->next_retire) {
