@@ -17,6 +17,8 @@
 
 namespace {
 constexpr size_t payload = 64, guard = 64, bytes = guard + 128 * payload + guard;
+// DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE is 1 GiB; a larger PUT spans multiple WQEs.
+constexpr size_t bf_max_transfer = size_t{1} << 30;
 
 [[noreturn]] void
 fail(const std::string &message) {
@@ -46,7 +48,12 @@ value(unsigned group, unsigned index, unsigned seed) {
 
 template<nixl::gpu::level_t level>
 __global__ void
-transfer(nixlMemViewH local, nixlMemViewH remote, uint8_t *source, unsigned seed, int *error) {
+transfer(nixlMemViewH local,
+         nixlMemViewH remote,
+         uint8_t *source,
+         unsigned seed,
+         int *error,
+         bool blueflame) {
     using namespace nixl::gpu;
     const unsigned group = level == level_t::THREAD ?
         threadIdx.x :
@@ -75,8 +82,10 @@ transfer(nixlMemViewH local, nixlMemViewH remote, uint8_t *source, unsigned seed
     for (unsigned i = member; i < payload; i += width) {
         source[offset + i] = value(group, i, seed);
     }
-    auto rc = put<level>(
-        {local, 0, offset}, {remote, 0, offset}, payload / 2, group % 2, flags::defer, nullptr);
+    const unsigned channel = blueflame ? 0 : group % 2;
+    const uint64_t flags = blueflame ? 0 : nixl::gpu::flags::defer;
+    auto rc =
+        put<level>({local, 0, offset}, {remote, 0, offset}, payload / 2, channel, flags, nullptr);
     if (rc != NIXL_IN_PROG) {
         atomicExch(error, 1);
         return;
@@ -84,7 +93,7 @@ transfer(nixlMemViewH local, nixlMemViewH remote, uint8_t *source, unsigned seed
     rc = put<level>({local, 0, offset + payload / 2},
                     {remote, 0, offset + payload / 2},
                     payload / 2,
-                    group % 2,
+                    channel,
                     0,
                     status);
     if (rc != NIXL_IN_PROG) {
@@ -105,6 +114,84 @@ transfer(nixlMemViewH local, nixlMemViewH remote, uint8_t *source, unsigned seed
     __threadfence_system();
 }
 
+// A backend of another ABI allocates at least gpunetio_device_view_min_size bytes per view,
+// the size of an ABI 3 or 4 view. Under Compute Sanitizer, an allocation of exactly that size
+// also checks that the rejection reads nothing past it.
+__global__ void
+abiRejections(void *old_view, int *error) {
+    using namespace nixl::gpu;
+    using namespace nixl::gpu::impl::gpunetio;
+    GpunetioDeviceLane lane{};
+    GpunetioViewElem element{};
+    element.base = reinterpret_cast<uint64_t>(old_view);
+    element.length = 64;
+    element.valid = 1;
+    GpunetioDeviceView current{};
+    current.abi_version = gpunetio_device_view_abi_version;
+    current.context_cookie = 1;
+    current.channels = &lane;
+    current.channel_count = 1;
+    current.elems = &element;
+    current.count = 1;
+    current.role = gpunetio_device_view_role_local;
+    element.peer_slot = gpunetio_local_peer_slot;
+    if (submit<operation::put, level_t::THREAD>(
+            {&current, 0, 0}, {old_view, 0, 0}, 64, 0, 0, nullptr) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 23);
+    }
+    current.role = gpunetio_device_view_role_remote;
+    element.peer_slot = gpunetio_remote_peer_slot;
+    if (submit<operation::put, level_t::THREAD>(
+            {old_view, 0, 0}, {&current, 0, 0}, 64, 0, 0, nullptr) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 24);
+    }
+}
+
+void
+checkAbiRejections(int *device_error) {
+    using nixl::gpu::impl::gpunetio::gpunetio_device_view_min_size;
+    void *old_view = nullptr;
+    check(cudaMalloc(&old_view, gpunetio_device_view_min_size), "allocate old view");
+    for (uint32_t version : {uint32_t{3}, uint32_t{4}, uint32_t{6}}) {
+        check(cudaMemset(old_view, 0, gpunetio_device_view_min_size), "clear old view");
+        check(cudaMemcpy(old_view, &version, sizeof(version), cudaMemcpyHostToDevice),
+              "write old view ABI");
+        check(cudaMemset(device_error, 0, sizeof(int)), "reset ABI result");
+        abiRejections<<<1, 1>>>(old_view, device_error);
+        check(cudaGetLastError(), "launch ABI rejection");
+        check(cudaDeviceSynchronize(), "complete ABI rejection");
+        int error = 0;
+        check(cudaMemcpy(&error, device_error, sizeof(error), cudaMemcpyDeviceToHost),
+              "read ABI rejection result");
+        if (error) {
+            fail("ABI " + std::to_string(version) + " rejection device status " +
+                 std::to_string(error));
+        }
+    }
+    check(cudaFree(old_view), "free old view");
+}
+
+// Deferred and multi-chunk shapes must fail before reserving a WQE; the lane stays usable.
+__global__ void
+bfRejections(nixlMemViewH local, nixlMemViewH remote, int *error) {
+    using namespace nixl::gpu;
+    auto rc = put<level_t::THREAD>({local, 0, 0}, {remote, 0, 0}, 64, 0, flags::defer, nullptr);
+    if (rc != NIXL_ERR_NOT_SUPPORTED) {
+        atomicExch(error, 20);
+        return;
+    }
+    rc = put<level_t::THREAD>(
+        {local, 0, 0}, {remote, 0, 0}, bf_max_transfer + 64, 0, 0, nullptr);
+    if (rc != NIXL_ERR_NOT_SUPPORTED) {
+        atomicExch(error, 21);
+        return;
+    }
+    if (get<level_t::THREAD>({local, 0, 0}, {remote, 0, 0}, 64, 0, 0, nullptr) !=
+        NIXL_ERR_NOT_SUPPORTED) {
+        atomicExch(error, 22);
+    }
+}
+
 template<nixl::gpu::level_t level>
 void
 launch(nixlMemViewH local,
@@ -112,44 +199,63 @@ launch(nixlMemViewH local,
        uint8_t *source,
        unsigned seed,
        int *error,
-       cudaStream_t stream) {
+       cudaStream_t stream,
+       bool blueflame) {
     transfer<level><<<level == nixl::gpu::level_t::THREAD ? 1 : 2, 128, 0, stream>>>(
-        local, remote, source, seed, error);
+        local, remote, source, seed, error, blueflame);
 }
 } // namespace
 
 int
 main(int argc, char **argv) {
-    if (argc != 8) {
+    if (argc == 2 && std::string(argv[1]) == "--abi-only") {
+        int *device_error = nullptr;
+        check(cudaMalloc(&device_error, sizeof(int)), "allocate ABI result");
+        checkAbiRejections(device_error);
+        check(cudaFree(device_error), "free ABI result");
+        std::cout << "PASS ABI rejection\n";
+        return 0;
+    }
+    if (argc != 8 && argc != 9) {
         std::cerr << "usage: " << argv[0]
                   << " <rdma-device> <oob-interface> <gid-index> <base-port>"
-                     " <target-gpu> <DRAM|VRAM> <source-gpu>\n";
+                     " <target-gpu> <DRAM|VRAM> <source-gpu> [bf]\n"
+                     "       "
+                  << argv[0] << " --abi-only\n";
         return 2;
     }
     try {
         const int port = std::stoi(argv[4]), target_gpu = std::stoi(argv[5]);
         const int source_gpu = std::stoi(argv[7]);
         const std::string memory = argv[6];
+        const bool blueflame = argc == 9 && std::string(argv[8]) == "bf";
         if (port < 1 || port >= 65535 || target_gpu < 0 || source_gpu < 0 ||
-            (memory != "DRAM" && memory != "VRAM")) {
+            (memory != "DRAM" && memory != "VRAM") || (argc == 9 && !blueflame)) {
             fail("invalid arguments");
         }
         const bool host_target = memory == "DRAM";
         const auto target_type = host_target ? DRAM_SEG : VRAM_SEG;
+        // A rejection check needs a registered range larger than one 1 GiB WQE.
+        const size_t allocation = blueflame ? bf_max_transfer + 64 : bytes;
         uint8_t *target = nullptr, *source = nullptr;
         int *device_error = nullptr;
         check(cudaSetDevice(target_gpu), "select target GPU");
         if (host_target) {
-            check(cudaHostAlloc(&target, bytes, cudaHostAllocDefault), "allocate target");
+            check(cudaHostAlloc(&target, allocation, cudaHostAllocDefault), "allocate target");
         } else {
-            check(cudaMalloc(&target, bytes), "allocate target");
+            check(cudaMalloc(&target, allocation), "allocate target");
         }
         check(cudaSetDevice(source_gpu), "select source GPU");
-        check(cudaMalloc(&source, bytes), "allocate source");
+        check(cudaMalloc(&source, allocation), "allocate source");
         check(cudaMalloc(&device_error, sizeof(int)), "allocate result");
+
+        checkAbiRejections(device_error);
 
         // Load PUT kernels before starting the resident backend progress kernel.
         cudaFuncAttributes attributes{};
+        if (blueflame) {
+            check(cudaFuncGetAttributes(&attributes, bfRejections), "load rejection kernel");
+        }
         check(cudaFuncGetAttributes(&attributes, transfer<nixl::gpu::level_t::THREAD>),
               "load THREAD kernel");
         check(cudaFuncGetAttributes(&attributes, transfer<nixl::gpu::level_t::WARP>),
@@ -164,13 +270,32 @@ main(int argc, char **argv) {
             const auto suffix = std::to_string(getpid());
             nixlAgent owner("put-owner-" + suffix, config), writer("put-writer-" + suffix, config);
             auto params = [&](int gpu, int endpoint) {
-                return nixl_b_params_t{{"native_qp_count", "2"},
+                nixl_b_params_t result{{"native_qp_count", blueflame ? "1" : "2"},
                                        {"gpu_devices", std::to_string(gpu)},
                                        {"network_devices", argv[1]},
                                        {"oob_interface", argv[2]},
                                        {"gid_index", argv[3]},
                                        {"oob_port", std::to_string(endpoint)}};
+                if (blueflame) {
+                    result["doorbell_mode"] = "sm_bf";
+                }
+                return result;
             };
+            if (blueflame) {
+                // Reject unsupported host configurations instead of silently falling back.
+                nixlAgent probe("put-probe-" + std::to_string(getpid()), config);
+                nixlBackendH *rejected = nullptr;
+                auto two_qps = params(target_gpu, port + 2);
+                two_qps["native_qp_count"] = "2";
+                if (probe.createBackend("GPUNETIO", two_qps, rejected) == NIXL_SUCCESS) {
+                    fail("native_qp_count=2 accepted doorbell_mode=sm_bf");
+                }
+                auto unknown = params(target_gpu, port + 3);
+                unknown["doorbell_mode"] = "bogus";
+                if (probe.createBackend("GPUNETIO", unknown, rejected) == NIXL_SUCCESS) {
+                    fail("unknown doorbell_mode accepted");
+                }
+            }
             nixlBackendH *owner_backend = nullptr, *writer_backend = nullptr;
             auto owner_params = params(target_gpu, port),
                  writer_params = params(source_gpu, port + 1);
@@ -185,9 +310,9 @@ main(int argc, char **argv) {
             writer_hint.backends.push_back(writer_backend);
             nixl_reg_dlist_t owner_reg(target_type), writer_reg(VRAM_SEG);
             owner_reg.addDesc(
-                {reinterpret_cast<uintptr_t>(target), bytes, uint64_t(target_gpu), {}});
+                {reinterpret_cast<uintptr_t>(target), allocation, uint64_t(target_gpu), {}});
             writer_reg.addDesc(
-                {reinterpret_cast<uintptr_t>(source), bytes, uint64_t(source_gpu), {}});
+                {reinterpret_cast<uintptr_t>(source), allocation, uint64_t(source_gpu), {}});
             check(cudaSetDevice(target_gpu), "select target registration GPU");
             check(owner.registerMem(owner_reg, &owner_hint), "register target");
             check(cudaSetDevice(source_gpu), "select source registration GPU");
@@ -198,18 +323,30 @@ main(int argc, char **argv) {
             check(writer.loadRemoteMD(metadata, peer), "load target metadata");
             check(writer.makeConnection(peer, &writer_hint), "connect");
             nixl_local_dlist_t local(VRAM_SEG);
-            local.addDesc({reinterpret_cast<uintptr_t>(source), bytes, uint64_t(source_gpu)});
+            local.addDesc({reinterpret_cast<uintptr_t>(source), allocation, uint64_t(source_gpu)});
             nixl_remote_dlist_t remote(target_type);
             remote.addDesc(
-                {reinterpret_cast<uintptr_t>(target), bytes, uint64_t(target_gpu), peer});
+                {reinterpret_cast<uintptr_t>(target), allocation, uint64_t(target_gpu), peer});
             nixlMemViewH local_view = nullptr, remote_view = nullptr;
             check(writer.prepMemView(local, local_view, &writer_hint), "prepare source view");
             check(writer.prepMemView(remote, remote_view, &writer_hint), "prepare target view");
 
             cudaStream_t stream;
             check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "create stream");
-            using launch_fn =
-                void (*)(nixlMemViewH, nixlMemViewH, uint8_t *, unsigned, int *, cudaStream_t);
+            if (blueflame) {
+                int error = 0;
+                check(cudaMemsetAsync(device_error, 0, sizeof(int), stream), "reset BF result");
+                bfRejections<<<1, 1, 0, stream>>>(local_view, remote_view, device_error);
+                check(cudaGetLastError(), "launch BF rejection");
+                check(cudaStreamSynchronize(stream), "complete BF rejection");
+                check(cudaMemcpy(&error, device_error, sizeof(error), cudaMemcpyDeviceToHost),
+                      "read BF rejection result");
+                if (error) {
+                    fail("BF rejection device status " + std::to_string(error));
+                }
+            }
+            using launch_fn = void (*)(
+                nixlMemViewH, nixlMemViewH, uint8_t *, unsigned, int *, cudaStream_t, bool);
 
             struct testCase {
                 const char *name;
@@ -239,7 +376,8 @@ main(int argc, char **argv) {
                 cudaGraph_t graph;
                 cudaGraphExec_t executable;
                 check(cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal), "begin capture");
-                test.run(local_view, remote_view, source, test.seed, device_error, stream);
+                test.run(
+                    local_view, remote_view, source, test.seed, device_error, stream, blueflame);
                 check(cudaGetLastError(), "capture PUT");
                 check(cudaStreamEndCapture(stream, &graph), "end capture");
                 check(cudaGraphInstantiate(&executable, graph, 0), "instantiate graph");
@@ -258,7 +396,13 @@ main(int argc, char **argv) {
                           "poison source");
                     check(cudaMemsetAsync(device_error, 0, sizeof(int), stream), "reset result");
                     if (!replay) {
-                        test.run(local_view, remote_view, source, test.seed, device_error, stream);
+                        test.run(local_view,
+                                 remote_view,
+                                 source,
+                                 test.seed,
+                                 device_error,
+                                 stream,
+                                 blueflame);
                     } else {
                         check(cudaGraphLaunch(executable, stream), "replay PUT graph");
                     }
