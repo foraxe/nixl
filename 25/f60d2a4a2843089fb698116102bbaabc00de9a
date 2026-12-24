@@ -1,0 +1,19 @@
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_3194c78ff31b8d 121-162,168-169,180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "25f60d2a4a2843089fb698116102bbaabc00de9a",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

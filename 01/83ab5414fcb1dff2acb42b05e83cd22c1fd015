@@ -1,0 +1,23 @@
+src/plugins/gpunetio/README.md
+  s_54e6a3ebac85b3::t_2bc58b840bc185 60,122-125
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_54e6a3ebac85b3::t_698b78afefb4f6 494-499
+test/unit/plugins/gpunetio/nixl_gpunetio_device_put_test.cu
+  s_54e6a3ebac85b3::t_127e501b378953 247-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0183ab5414fcb1dff2acb42b05e83cd22c1fd015",
+  "prompts": {},
+  "sessions": {
+    "s_54e6a3ebac85b3": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "1915e078-07dd-4723-9fd9-ce7113752900",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

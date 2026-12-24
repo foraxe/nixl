@@ -1,0 +1,22 @@
+src/bindings/cute/meson.build
+  s_8d895b058e397c::t_bed69bec341a1f 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a0d4903946e2ea1b593e71fd221b37f15e54cea4",
+  "prompts": {},
+  "sessions": {
+    "s_8d895b058e397c": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "f951d420-44d2-48ee-931c-58ee764d1765",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_bed69bec341a1f": 23
+  }
+}

@@ -1,0 +1,43 @@
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_f4ecdc97fbe5c3::t_78014a9607513a 406,421,649-650
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 217,266,297-299,494-503,515-551,651-659,663,665,668
+  s_f4ecdc97fbe5c3::t_a0330501456c0b 660-662,664,666-667,669
+test/gtest/device/gpu/device_gpu_test.cu
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 68,79,83-85
+src/api/device/gpu/impl/ucx/device_ucx.cuh
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 234
+test/gtest/unit/cute/device_binding.cpp
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 63,68,133-134,136,139,143,179,194
+src/bindings/cute/device.cu
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 102,104-107,111,113,115
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 76-77,83,91
+src/bindings/cute/README.md
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 70-73
+src/bindings/python/nixl-meta/nixl/cute.py
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 98,183-187,192-197
+test/python/test_cute_packaging.py
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 118
+examples/python/cute/compute_put.py
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 48,61-63,91,109-111,128,200
+src/api/device/gpu/nixl_device.cuh
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 165-167,174,177,184-185
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_f4ecdc97fbe5c3::t_e4b7e5cee59d10 68,254,261,265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "aac2cbbef5b248656eeeab4757249c0707a9643b",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

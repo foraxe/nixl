@@ -1,0 +1,37 @@
+src/plugins/gpunetio/README.md
+  s_ac5c9567c83d1e::t_e4785633dda02f 60
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_90331d80b93704 230-231,260-278,303,308,317-348,354-360,515-528,537,655-656,660,664,666-677,681-692,696,699-722,724-756,759-777,783-804,823-826,835-840,843-849,914,934-936,949-966,1006-1010,1290-1292,1307-1309,1316-1325,1364-1386,1417-1419,1422-1443,1445,1447-1459,1461-1483,1516-1517,1524-1525,1548,1560-1561,1583-1584,1607,1617-1629,1651,1766,1771-1783,1792-1793,1813-1814,1822-1823,1846-1847,1870,1880-1892,1914,2185-2187,2490-2492,2618-2620,2657-2663,2694-2696,2735-2737,2807-2809
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_a77ed37f8d0553 159-168,194,203-204,212-215,217-218
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_f4ecdc97fbe5c3::t_f4ec44e4c963a2 66
+test/unit/plugins/gpunetio/meson.build
+  s_ac5c9567c83d1e::t_4383056ae81183 31-37
+test/unit/plugins/gpunetio/nixl_gpunetio_progress_mode_test.cu
+  s_f4ecdc97fbe5c3::t_c35b440cfc7b99 1-295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "a6e0fbffeb5ec94948954db4ab36e633cab2e80d",
+  "prompts": {},
+  "sessions": {
+    "s_ac5c9567c83d1e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a1af-2767-7aa1-b7f8-32be00f828d7",
+        "model": "gpt-6.1-terra"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    },
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

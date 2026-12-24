@@ -1,0 +1,39 @@
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_e4ddf9269372a5 551-560,562,564-565,1343-1345,1400-1401
+  s_f4ecdc97fbe5c3::t_ad034bef7bcb25 561,563,784-797
+  s_f4ecdc97fbe5c3::t_d2766720bdb4db 798
+src/plugins/gpunetio/verbs/verbs.cpp
+  s_f4ecdc97fbe5c3::t_ad034bef7bcb25 564-566,584
+  s_f4ecdc97fbe5c3::t_0eb3bf6df84bc3 585-586
+  s_f4ecdc97fbe5c3::t_1ba797d3927a3a 48,55-57,520-521
+  s_f4ecdc97fbe5c3::t_ac7d63904445a6 594-596
+  s_f4ecdc97fbe5c3::t_e4ddf9269372a5 338-339,346,518-519,522-525,546,568-569,571-583,587-589,597-598
+  s_f4ecdc97fbe5c3::t_9622d1fcc5b550 590-593,604-607
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_2828b199eabde2 68-77
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_e4ddf9269372a5 187
+src/plugins/gpunetio/verbs/verbs.h
+  s_f4ecdc97fbe5c3::t_e4ddf9269372a5 102-103,142
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_f4ecdc97fbe5c3::t_1ba797d3927a3a 215-244
+  s_f4ecdc97fbe5c3::t_ac7d63904445a6 21
+test/gtest/unit/gpunetio/strided_write_plan_test.cpp
+  s_f4ecdc97fbe5c3::t_1ba797d3927a3a 109-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0a363156abad997f5a5502808b78a69bd5ea9ab8",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

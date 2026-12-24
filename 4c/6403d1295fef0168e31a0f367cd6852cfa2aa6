@@ -1,0 +1,102 @@
+src/plugins/gpunetio/README.md
+  s_e7d6ef3d254217::t_0936e1ce5154f2 66-67
+  s_e7d6ef3d254217::t_fd5bfd399ad6cb 85-90
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_e7d6ef3d254217::t_41dbc74e6930c0 406
+  s_e7d6ef3d254217::t_b7be22786f7986 327-328,330-331
+  s_e7d6ef3d254217::t_e3498251d57b58 212-213
+  s_e7d6ef3d254217::t_46c615db0304a4 321-324
+  s_e7d6ef3d254217::t_e2b22641d63863 347-348
+  s_e7d6ef3d254217::t_5a827e38d375f6 376-377
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_e7d6ef3d254217::t_1822c3524a26d4 751
+  s_e7d6ef3d254217::t_df9daea2b67373 2221-2225
+  s_e7d6ef3d254217::t_cfbf2462d6e1c4 2368
+  s_e7d6ef3d254217::t_43b17a651d3862 1585,1841
+  s_e7d6ef3d254217::t_eb100ff57d30e7 2335-2337,2343
+  s_e7d6ef3d254217::t_554a1283f86e24 730-736
+src/plugins/gpunetio/gpunetio_kernels.cu
+  s_e7d6ef3d254217::t_cebf228ba8c35a 327-330
+  s_e7d6ef3d254217::t_a8b1df84e248b7 630,642,646
+  s_e7d6ef3d254217::t_589117594f4040 664
+  s_e7d6ef3d254217::t_582df4ca87089c 564
+  s_e7d6ef3d254217::t_5090db3d411b89 294-296
+  s_e7d6ef3d254217::t_34814db5aef651 715
+  s_e7d6ef3d254217::t_7c81cf159dafe4 784
+  s_e7d6ef3d254217::t_6524779f86b214 414,427-428,433
+  s_e7d6ef3d254217::t_176adedc056b7c 456
+  s_e7d6ef3d254217::t_d3cf775a6ddcc9 374,385,387
+  s_e7d6ef3d254217::t_cc4ad5aae1e7f6 539,548
+  s_e7d6ef3d254217::t_bc71023e81e87b 88-89,99-107
+  s_e7d6ef3d254217::t_c8cc450b0a7e9c 607-613
+  s_e7d6ef3d254217::t_a95361ae4f0aa8 201-202
+  s_e7d6ef3d254217::t_28957160efa0c5 484-490
+  s_e7d6ef3d254217::t_e40640fe79df84 108,375-378,824,843,883,936
+src/plugins/gpunetio/gpunetio_backend.h
+  s_e7d6ef3d254217::t_4c0bd984388422 189-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4c6403d1295fef0168e31a0f367cd6852cfa2aa6",
+  "prompts": {},
+  "sessions": {
+    "s_e7d6ef3d254217": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "e90f998b-ff9b-418e-9e97-81ad77b3bbcc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0936e1ce5154f2": 16,
+    "t_0f9b65a29f81be": 16,
+    "t_0fb3c720227c4a": 8,
+    "t_15d37e440269bf": 16,
+    "t_176adedc056b7c": 16,
+    "t_1822c3524a26d4": 16,
+    "t_1fb86641454f1c": 16,
+    "t_28957160efa0c5": 16,
+    "t_32397a640d86ea": 16,
+    "t_34814db5aef651": 16,
+    "t_3d025b375ef162": 16,
+    "t_41dbc74e6930c0": 16,
+    "t_41ed777b7a79e7": 16,
+    "t_43b17a651d3862": 16,
+    "t_4546f5102aeaf6": 16,
+    "t_46c615db0304a4": 16,
+    "t_498ad925477b9f": 16,
+    "t_4c0bd984388422": 16,
+    "t_5090db3d411b89": 16,
+    "t_5525d6c79e6965": 16,
+    "t_554a1283f86e24": 16,
+    "t_582df4ca87089c": 16,
+    "t_589117594f4040": 16,
+    "t_5a827e38d375f6": 16,
+    "t_6524779f86b214": 16,
+    "t_7811174168d822": 16,
+    "t_7c81cf159dafe4": 16,
+    "t_8c01cd23b8a031": 16,
+    "t_8dbd36a36c8406": 16,
+    "t_951fbde0f7d555": 16,
+    "t_a8b1df84e248b7": 16,
+    "t_a95361ae4f0aa8": 16,
+    "t_b6aa2a2ee5f528": 16,
+    "t_b7be22786f7986": 16,
+    "t_bc71023e81e87b": 16,
+    "t_c8cc450b0a7e9c": 16,
+    "t_cc4ad5aae1e7f6": 16,
+    "t_cebf228ba8c35a": 16,
+    "t_cfbf2462d6e1c4": 16,
+    "t_d3cf775a6ddcc9": 16,
+    "t_db8bbf7e3e3ff5": 16,
+    "t_df9daea2b67373": 16,
+    "t_e2b22641d63863": 16,
+    "t_e3498251d57b58": 16,
+    "t_eb100ff57d30e7": 16,
+    "t_fc6eb5880fed76": 16,
+    "t_fd5bfd399ad6cb": 16
+  }
+}

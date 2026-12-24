@@ -1,0 +1,33 @@
+.gitlab/test_nixlbench.sh
+  s_e7d6ef3d254217::t_5525d6c79e6965 321,323-324,326-329
+  s_e7d6ef3d254217::t_d457f00af48c2c 320
+  s_e7d6ef3d254217::t_222a362430b7a1 322
+  s_e7d6ef3d254217::t_d1fb6e0b8ba340 325
+  s_e7d6ef3d254217::t_5ca6765966786e 330
+test/unit/plugins/gpunetio/nixl_gpunetio_write_test.cpp
+  s_e7d6ef3d254217::t_498ad925477b9f 52
+  s_e7d6ef3d254217::t_15d37e440269bf 768,770-771
+  s_e7d6ef3d254217::t_0fb3c720227c4a 1-25,28-51,53-100,104-537,704-736,740-767,769,772-778
+  s_e7d6ef3d254217::t_41ed777b7a79e7 101-103
+  s_e7d6ef3d254217::t_db8bbf7e3e3ff5 26-27
+  s_e7d6ef3d254217::t_8c01cd23b8a031 737-739
+  s_e7d6ef3d254217::t_8dbd36a36c8406 538-703
+test/unit/plugins/gpunetio/meson.build
+  s_e7d6ef3d254217::t_e63ce203ea6281 35-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "810cd235653165ec55b81d4e5aecc5ee35cda96d",
+  "prompts": {},
+  "sessions": {
+    "s_e7d6ef3d254217": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "e90f998b-ff9b-418e-9e97-81ad77b3bbcc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
