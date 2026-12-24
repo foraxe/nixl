@@ -1,0 +1,58 @@
+src/plugins/gpunetio/gpunetio_utils.cpp
+  s_c6e014a2ebae5e::t_82f86b865bdb73 22
+  s_c6e014a2ebae5e::t_a39b5433debb13 423
+  s_c6e014a2ebae5e::t_791b41c36fae42 488-492
+  s_c6e014a2ebae5e::t_c992ace7997e21 410-422,424-427
+src/plugins/gpunetio/gpunetio_backend_aux.h
+  s_c6e014a2ebae5e::t_e90399697f7e29 320-321,324-325
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_c6e014a2ebae5e::t_7870c98c243cb8 1422-1423
+  s_c6e014a2ebae5e::t_92e4c578eba71f 1319
+  s_c6e014a2ebae5e::t_6e75edf264bc21 230-231
+test/unit/plugins/gpunetio/nixl_gpunetio_progress_mode_test.cu
+  s_c6e014a2ebae5e::t_8697f24afffb00 233
+  s_c6e014a2ebae5e::t_ae3c8ac864b4c0 191
+  s_c6e014a2ebae5e::t_5a2d67a86d4189 280
+  s_c6e014a2ebae5e::t_dc7f870ff26368 190
+src/plugins/gpunetio/README.md
+  s_c6e014a2ebae5e::t_2b513f69609c53 60
+  s_c6e014a2ebae5e::t_cd7a52919c393f 82-87
+test/unit/plugins/gpunetio/meson.build
+  s_c6e014a2ebae5e::t_411dd4c1bf3ea8 36
+test/unit/plugins/gpunetio/README.md
+  s_c6e014a2ebae5e::t_1ecf9dff6b516e 3-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "7c2b08d81d44522bab9aca1feef0c3f97a0ed683",
+  "prompts": {},
+  "sessions": {
+    "s_c6e014a2ebae5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_1ecf9dff6b516e": 146,
+    "t_2b513f69609c53": 146,
+    "t_411dd4c1bf3ea8": 146,
+    "t_5a2d67a86d4189": 146,
+    "t_6e75edf264bc21": 146,
+    "t_7870c98c243cb8": 146,
+    "t_791b41c36fae42": 146,
+    "t_82f86b865bdb73": 146,
+    "t_8697f24afffb00": 146,
+    "t_92e4c578eba71f": 146,
+    "t_a39b5433debb13": 147,
+    "t_ae3c8ac864b4c0": 146,
+    "t_c992ace7997e21": 146,
+    "t_cd7a52919c393f": 146,
+    "t_dc7f870ff26368": 146,
+    "t_e90399697f7e29": 146
+  }
+}
