@@ -1,0 +1,22 @@
+test/unit/plugins/gpunetio/README.md
+  s_c6e014a2ebae5e::t_45136ceedb315f 3-4,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "d8cc8842118de9fe340a2e518b12175c4d1143cd",
+  "prompts": {},
+  "sessions": {
+    "s_c6e014a2ebae5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_45136ceedb315f": 156
+  }
+}
