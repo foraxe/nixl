@@ -1392,11 +1392,207 @@ nixlDocaEngine::addRdmaQp(const std::string &remote_agent) {
 }
 
 nixl_status_t
+nixlDocaEngine::createHostQpLocal(struct nixlDocaRdmaQp *rdma_qp) {
+    if (rdma_qp->qp_host != nullptr) {
+        return NIXL_SUCCESS;
+    }
+    if (pd == nullptr) {
+        return NIXL_ERR_BACKEND;
+    }
+    struct ibv_cq *cq = ibv_create_cq(pd->context, 2048, nullptr, nullptr, 0);
+    if (cq == nullptr) {
+        NIXL_ERROR << "Host QP: ibv_create_cq failed: " << strerror(errno);
+        return NIXL_ERR_BACKEND;
+    }
+
+    struct ibv_qp_init_attr init {};
+
+    init.send_cq = cq;
+    init.recv_cq = cq;
+    init.qp_type = IBV_QPT_RC;
+    init.sq_sig_all = 0;
+    init.cap.max_send_wr = 2048;
+    init.cap.max_recv_wr = 1;
+    init.cap.max_send_sge = 1;
+    init.cap.max_recv_sge = 1;
+    struct ibv_qp *qp = ibv_create_qp(pd, &init);
+    if (qp == nullptr) {
+        NIXL_ERROR << "Host QP: ibv_create_qp failed: " << strerror(errno);
+        ibv_destroy_cq(cq);
+        return NIXL_ERR_BACKEND;
+    }
+
+    struct ibv_qp_attr attr {};
+
+    attr.qp_state = IBV_QPS_INIT;
+    attr.pkey_index = 0;
+    attr.port_num = 1;
+    attr.qp_access_flags =
+        IBV_ACCESS_LOCAL_WRITE | IBV_ACCESS_REMOTE_WRITE | IBV_ACCESS_REMOTE_READ;
+    int flags = IBV_QP_STATE | IBV_QP_PKEY_INDEX | IBV_QP_PORT | IBV_QP_ACCESS_FLAGS;
+    if (ibv_modify_qp(qp, &attr, flags) != 0) {
+        NIXL_ERROR << "Host QP: INIT failed: " << strerror(errno);
+        ibv_destroy_qp(qp);
+        ibv_destroy_cq(cq);
+        return NIXL_ERR_BACKEND;
+    }
+    rdma_qp->qp_host = qp;
+    rdma_qp->cq_host = cq;
+    rdma_qp->qpn_host = qp->qp_num;
+    return NIXL_SUCCESS;
+}
+
+nixl_status_t
+nixlDocaEngine::connectHostQp(struct nixlDocaRdmaQp *rdma_qp) {
+    if (rdma_qp->hostProgrammed || rdma_qp->qp_host == nullptr) {
+        return NIXL_SUCCESS;
+    }
+    struct ibv_qp *qp = rdma_qp->qp_host;
+
+    struct ibv_qp_attr attr {};
+
+    attr.qp_state = IBV_QPS_RTR;
+    attr.path_mtu = IBV_MTU_4096;
+    attr.dest_qp_num = rdma_qp->rqpn_host;
+    attr.rq_psn = 0;
+    attr.max_dest_rd_atomic = 1;
+    attr.min_rnr_timer = 1;
+    attr.ah_attr.port_num = 1;
+    attr.ah_attr.sl = 0;
+    attr.ah_attr.src_path_bits = 0;
+    if (port_attr.link_layer == IBV_LINK_LAYER_INFINIBAND) {
+        attr.ah_attr.dlid = rdma_qp->remote_lid;
+        attr.ah_attr.is_global = 0;
+    } else {
+        attr.ah_attr.is_global = 1;
+        attr.ah_attr.grh.sgid_index = gid_index;
+        attr.ah_attr.grh.flow_label = 0;
+        attr.ah_attr.grh.hop_limit = 64;
+        memcpy(attr.ah_attr.grh.dgid.raw, rdma_qp->remote_gid.raw, 16);
+    }
+    int flags = IBV_QP_STATE | IBV_QP_AV | IBV_QP_PATH_MTU | IBV_QP_DEST_QPN | IBV_QP_RQ_PSN |
+        IBV_QP_MAX_DEST_RD_ATOMIC | IBV_QP_MIN_RNR_TIMER;
+    if (ibv_modify_qp(qp, &attr, flags) != 0) {
+        NIXL_ERROR << "Host QP: RTR failed: " << strerror(errno);
+        return NIXL_ERR_BACKEND;
+    }
+    memset(&attr, 0, sizeof(attr));
+    attr.qp_state = IBV_QPS_RTS;
+    attr.sq_psn = 0;
+    attr.timeout = 14;
+    attr.retry_cnt = 7;
+    attr.rnr_retry = 1;
+    attr.max_rd_atomic = 1;
+    flags = IBV_QP_STATE | IBV_QP_SQ_PSN | IBV_QP_TIMEOUT | IBV_QP_RETRY_CNT | IBV_QP_RNR_RETRY |
+        IBV_QP_MAX_QP_RD_ATOMIC;
+    if (ibv_modify_qp(qp, &attr, flags) != 0) {
+        NIXL_ERROR << "Host QP: RTS failed: " << strerror(errno);
+        return NIXL_ERR_BACKEND;
+    }
+    rdma_qp->hostProgrammed = true;
+    return NIXL_SUCCESS;
+}
+
+nixl_status_t
+nixlDocaEngine::postHostWrite(nixlDocaBckndReq *request, struct nixlDocaRdmaQp *peer) const {
+    std::lock_guard<std::mutex> post_lock(postLock_);
+    constexpr size_t max_wrs = size_t{DOCA_XFER_REQ_SIZE} * DOCA_XFER_REQ_MAX;
+    std::vector<struct ibv_send_wr> wrs;
+    std::vector<struct ibv_sge> sges;
+    wrs.reserve(max_wrs);
+    sges.reserve(max_wrs * 2);
+    request->hostPeer = peer;
+    request->hostDone.store(0, std::memory_order_relaxed);
+    request->hostError.store(false, std::memory_order_relaxed);
+    for (uint32_t pos : request->positions) {
+        auto &slot = xferReqRingCpu[pos];
+        for (uint32_t j = 0; j < slot.num; ++j) {
+            struct ibv_sge sge {};
+
+            sge.addr = slot.lbuf[j];
+            sge.length = static_cast<uint32_t>(slot.size[j]);
+            sge.lkey = be32toh(slot.lkey[j]);
+            sges.push_back(sge);
+            const uint32_t nsge = (slot.has_two_sge && slot.num_sge[j] == 2) ? 2 : 1;
+            if (nsge == 2) {
+                struct ibv_sge sge2 {};
+
+                sge2.addr = slot.lbuf2[j];
+                sge2.length = static_cast<uint32_t>(slot.size2[j]);
+                sge2.lkey = be32toh(slot.lkey2[j]);
+                sges.push_back(sge2);
+            }
+
+            struct ibv_send_wr wr {};
+
+            wr.wr_id = reinterpret_cast<uint64_t>(request);
+            wr.opcode = IBV_WR_RDMA_WRITE;
+            wr.send_flags = IBV_SEND_SIGNALED;
+            wr.sg_list = &sges[sges.size() - nsge];
+            wr.num_sge = nsge;
+            wr.wr.rdma.remote_addr = slot.rbuf[j];
+            wr.wr.rdma.rkey = be32toh(slot.rkey[j]);
+            wrs.push_back(wr);
+        }
+    }
+    if (wrs.empty()) {
+        request->postStatus = NIXL_ERR_BACKEND;
+        return request->postStatus;
+    }
+    for (size_t i = 0; i + 1 < wrs.size(); ++i) {
+        wrs[i].next = &wrs[i + 1];
+    }
+    struct ibv_send_wr *bad = nullptr;
+    const int rc = ibv_post_send(peer->qp_host, &wrs[0], &bad);
+    if (rc != 0) {
+        NIXL_ERROR << "Host QP: ibv_post_send failed: rc=" << rc << " " << strerror(rc);
+        request->postStatus = NIXL_ERR_BACKEND;
+        return request->postStatus;
+    }
+    request->hostPath = true;
+    request->hostWrs = static_cast<uint32_t>(wrs.size());
+    request->postedCount = request->positions.size();
+    {
+        std::lock_guard<std::mutex> cq_lock(hostCqLock_);
+        hostWrReq_[reinterpret_cast<uint64_t>(request)] = request;
+    }
+    return NIXL_IN_PROG;
+}
+
+void
+nixlDocaEngine::drainHostCq(struct nixlDocaRdmaQp *peer) const {
+    if (peer == nullptr || peer->cq_host == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> cq_lock(hostCqLock_);
+    struct ibv_wc wc[16];
+    for (;;) {
+        const int n = ibv_poll_cq(peer->cq_host, 16, wc);
+        if (n <= 0) {
+            break;
+        }
+        for (int i = 0; i < n; ++i) {
+            auto it = hostWrReq_.find(wc[i].wr_id);
+            if (it == hostWrReq_.end()) {
+                continue;
+            }
+            auto *req = static_cast<nixlDocaBckndReq *>(it->second);
+            if (wc[i].status != IBV_WC_SUCCESS) {
+                NIXL_ERROR << "Host QP CQ error status=" << static_cast<int>(wc[i].status)
+                           << " vendor_err=0x" << std::hex << wc[i].vendor_err << std::dec;
+                req->hostError.store(true, std::memory_order_relaxed);
+            }
+            req->hostDone.fetch_add(1, std::memory_order_release);
+        }
+    }
+}
+
+nixl_status_t
 nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remote_agent) {
     doca_error_t result;
     struct nixlDocaRdmaQp *rdma_qp;
     uint32_t lack = 0, rack = 1;
-    uint32_t remote_qpn_data = 0, remote_qpn_notif = 0, remote_lid = 0;
+    uint32_t remote_qpn_data = 0, remote_qpn_notif = 0, remote_lid = 0, remote_qpn_host = 0;
     std::vector<uint32_t> remote_write_qpns;
     std::vector<uint32_t> remote_native_qpns;
     doca_verbs_gid remote_gid{};
@@ -1436,6 +1632,15 @@ nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remo
         result = DOCA_ERROR_CONNECTION_ABORTED;
         return NIXL_ERR_BACKEND;
     }
+    if (createHostQpLocal(rdma_qp) != NIXL_SUCCESS) {
+        NIXL_ERROR << "Failed to create host QP";
+        return NIXL_ERR_BACKEND;
+    }
+    if (!sendAll(oob_sock_client, &rdma_qp->qpn_host, sizeof(uint32_t))) {
+        NIXL_ERROR << "Failed to send host QP number";
+        result = DOCA_ERROR_CONNECTION_ABORTED;
+        return NIXL_ERR_BACKEND;
+    }
 
     // Data QP
     NIXL_DEBUG << "connectClientRdmaQp: Receive client remote data qp connection details";
@@ -1470,6 +1675,11 @@ nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remo
         result = DOCA_ERROR_CONNECTION_ABORTED;
         return NIXL_ERR_BACKEND;
     }
+    if (!recvAll(oob_sock_client, &remote_qpn_host, sizeof(uint32_t))) {
+        NIXL_ERROR << "Failed to receive remote host QP number";
+        result = DOCA_ERROR_CONNECTION_ABORTED;
+        return NIXL_ERR_BACKEND;
+    }
 
     // Avoid duplicating RDMA connection to the same QP by client/server threads
     NIXL_DEBUG << "connectClientRdmaQp: before lock";
@@ -1478,7 +1688,7 @@ nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remo
     if (rdma_qp->dataProgrammed || rdma_qp->notifProgrammed) {
         if (rdma_qp->rqpn_data != remote_qpn_data || rdma_qp->rqpn_write != remote_write_qpns ||
             rdma_qp->rqpn_native != remote_native_qpns || rdma_qp->rqpn_notif != remote_qpn_notif ||
-            rdma_qp->remote_lid != remote_lid ||
+            rdma_qp->rqpn_host != remote_qpn_host || rdma_qp->remote_lid != remote_lid ||
             memcmp(rdma_qp->remote_gid.raw, remote_gid.raw, sizeof(remote_gid.raw)) != 0) {
             NIXL_ERROR << "Remote QP route changed during retry";
             return NIXL_ERR_BACKEND;
@@ -1488,6 +1698,7 @@ nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remo
         rdma_qp->rqpn_write = remote_write_qpns;
         rdma_qp->rqpn_native = remote_native_qpns;
         rdma_qp->rqpn_notif = remote_qpn_notif;
+        rdma_qp->rqpn_host = remote_qpn_host;
         rdma_qp->remote_gid = remote_gid;
         rdma_qp->remote_lid = remote_lid;
     }
@@ -1548,6 +1759,12 @@ nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remo
             return NIXL_ERR_BACKEND;
         }
         rdma_qp->notifProgrammed = true;
+    }
+    if (!rdma_qp->hostProgrammed && rdma_qp->qp_host != nullptr) {
+        if (connectHostQp(rdma_qp) != NIXL_SUCCESS) {
+            NIXL_ERROR << "Failed to connect host QP";
+            return NIXL_ERR_BACKEND;
+        }
     }
 
     // QP programming is complete even if the final ACK exchange later fails.
@@ -1634,7 +1851,7 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
     doca_error_t result;
     struct nixlDocaRdmaQp *rdma_qp;
     uint32_t lack = 0, rack = 1;
-    uint32_t remote_qpn_data = 0, remote_qpn_notif = 0, remote_lid = 0;
+    uint32_t remote_qpn_data = 0, remote_qpn_notif = 0, remote_lid = 0, remote_qpn_host = 0;
     std::vector<uint32_t> remote_write_qpns;
     std::vector<uint32_t> remote_native_qpns;
     doca_verbs_gid remote_gid{};
@@ -1688,6 +1905,11 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
         result = DOCA_ERROR_CONNECTION_ABORTED;
         return NIXL_ERR_BACKEND;
     }
+    if (!recvAll(oob_sock_client, &remote_qpn_host, sizeof(uint32_t))) {
+        NIXL_ERROR << "Failed to receive remote host QP number";
+        result = DOCA_ERROR_CONNECTION_ABORTED;
+        return NIXL_ERR_BACKEND;
+    }
 
     // Data QP
     NIXL_DEBUG << "Server Send remote notif qp connection details";
@@ -1717,6 +1939,15 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
         result = DOCA_ERROR_CONNECTION_ABORTED;
         return NIXL_ERR_BACKEND;
     }
+    if (createHostQpLocal(rdma_qp) != NIXL_SUCCESS) {
+        NIXL_ERROR << "Failed to create host QP";
+        return NIXL_ERR_BACKEND;
+    }
+    if (!sendAll(oob_sock_client, &rdma_qp->qpn_host, sizeof(uint32_t))) {
+        NIXL_ERROR << "Failed to send host QP number";
+        result = DOCA_ERROR_CONNECTION_ABORTED;
+        return NIXL_ERR_BACKEND;
+    }
 
     // Avoid duplicating RDMA connection to the same QP by client/server threads
     NIXL_DEBUG << "connectServerRdmaQp: before lock";
@@ -1725,7 +1956,7 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
     if (rdma_qp->dataProgrammed || rdma_qp->notifProgrammed) {
         if (rdma_qp->rqpn_data != remote_qpn_data || rdma_qp->rqpn_write != remote_write_qpns ||
             rdma_qp->rqpn_native != remote_native_qpns || rdma_qp->rqpn_notif != remote_qpn_notif ||
-            rdma_qp->remote_lid != remote_lid ||
+            rdma_qp->rqpn_host != remote_qpn_host || rdma_qp->remote_lid != remote_lid ||
             memcmp(rdma_qp->remote_gid.raw, remote_gid.raw, sizeof(remote_gid.raw)) != 0) {
             NIXL_ERROR << "Remote QP route changed during retry";
             return NIXL_ERR_BACKEND;
@@ -1735,6 +1966,7 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
         rdma_qp->rqpn_write = remote_write_qpns;
         rdma_qp->rqpn_native = remote_native_qpns;
         rdma_qp->rqpn_notif = remote_qpn_notif;
+        rdma_qp->rqpn_host = remote_qpn_host;
         rdma_qp->remote_gid = remote_gid;
         rdma_qp->remote_lid = remote_lid;
     }
@@ -1795,6 +2027,12 @@ nixlDocaEngine::connectServerRdmaQp(int oob_sock_client, const std::string &remo
             return NIXL_ERR_BACKEND;
         }
         rdma_qp->notifProgrammed = true;
+    }
+    if (!rdma_qp->hostProgrammed && rdma_qp->qp_host != nullptr) {
+        if (connectHostQp(rdma_qp) != NIXL_SUCCESS) {
+            NIXL_ERROR << "Failed to connect host QP";
+            return NIXL_ERR_BACKEND;
+        }
     }
 
     // QP programming is complete even if the final ACK exchange later fails.
@@ -2398,6 +2636,29 @@ nixlDocaEngine::postXfer(const nixl_xfer_op_t &operation,
     if (operation == NIXL_WRITE && dataQpCount_ > 1) {
         return postStripedWrite(treq, remote_agent);
     }
+    if (operation == NIXL_WRITE && dataQpCount_ == 1 && !treq->attachedStream) {
+        struct nixlDocaRdmaQp *peer = nullptr;
+        {
+            std::lock_guard<std::mutex> qp_lock(qpLock);
+            auto found = qpMap.find(remote_agent);
+            if (found != qpMap.end()) {
+                peer = found->second;
+            }
+        }
+
+        if (peer != nullptr && peer->qp_host != nullptr) {
+            bool notif_free = true;
+            for (uint32_t pos : treq->positions) {
+                if (xferReqRingCpu[pos].has_notif_msg_idx != DOCA_NOTIF_NULL) {
+                    notif_free = false;
+                    break;
+                }
+            }
+            if (notif_free) {
+                return postHostWrite(treq, peer);
+            }
+        }
+    }
     for (uint32_t idx : treq->positions) {
         const doca_error_t result = operation == NIXL_READ ?
             doca_kernel_read(treq->stream,
@@ -2494,6 +2755,22 @@ nixlDocaEngine::checkXfer(nixlBackendReqH *handle) const {
         treq->completionState.wait(state, std::memory_order_acquire);
         return treq->postStatus;
     }
+    if (treq->hostPath) {
+        drainHostCq(treq->hostPeer);
+        if (treq->hostDone.load(std::memory_order_acquire) < treq->hostWrs) {
+            return NIXL_IN_PROG;
+        }
+        if (treq->hostError.load(std::memory_order_acquire)) {
+            treq->postStatus = NIXL_ERR_BACKEND;
+            return NIXL_ERR_BACKEND;
+        }
+        {
+            std::lock_guard<std::mutex> cq_lock(hostCqLock_);
+            hostWrReq_.erase(reinterpret_cast<uint64_t>(treq));
+        }
+        retireRequest(treq);
+        return NIXL_SUCCESS;
+    }
 
     bool request_error = false;
     for (size_t i = 0; i < treq->postedCount; ++i) {
@@ -2583,6 +2860,10 @@ nixlDocaEngine::releaseReqH(nixlBackendReqH *handle) const {
         }
     }
 
+    if (treq->hostPath) {
+        std::lock_guard<std::mutex> cq_lock(hostCqLock_);
+        hostWrReq_.erase(reinterpret_cast<uint64_t>(treq));
+    }
     for (uint32_t idx : treq->positions) {
         xferReqReserved_[idx].store(false, std::memory_order_release);
     }

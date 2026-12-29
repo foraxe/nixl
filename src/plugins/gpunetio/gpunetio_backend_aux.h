@@ -349,6 +349,22 @@ struct nixlDocaRdmaQp {
         }
         return closed;
     }
+    // Host-side RC QP for simple NIXL_WRITE requests. It bypasses the per-request GPU kernel.
+    struct ibv_qp *qp_host = nullptr;
+    struct ibv_cq *cq_host = nullptr;
+    uint32_t qpn_host = 0;
+    uint32_t rqpn_host = 0;
+    bool hostProgrammed = false;
+
+    ~nixlDocaRdmaQp() {
+        if (qp_host != nullptr) {
+            ibv_destroy_qp(qp_host);
+        }
+        if (cq_host != nullptr) {
+            ibv_destroy_cq(cq_host);
+        }
+    }
+
     struct docaQpProgress *progress_gpu = nullptr;
 };
 
