@@ -117,6 +117,15 @@ publish(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp) {
 }
 
 // The scalar owner checks every CQE. Polling only the target would skip earlier errors.
+struct BlueFlameFields {
+    uint8_t *sq_wqe_daddr;
+    uint64_t *sq_db;
+    __be32 *sq_dbrec;
+    uint32_t qpn_ds_3ds;
+    uint32_t qpn_ds_be;
+    uint16_t sq_wqe_mask;
+};
+
 template<bool blue_flame>
 __device__ inline nixl_status_t
 progress(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp, uint64_t target) {
@@ -145,8 +154,8 @@ progress(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp, uint64_t target) {
         ++next;
     }
     if (next != lane->next_retire) {
-        // Publish the checked prefix to pollers in other CTAs once per call.
-        doca_gpu_dev_verbs_fence_acquire<DOCA_GPUNETIO_VERBS_SYNC_SCOPE_SYS>();
+        // Each successful pollOne already acquired the NIC writes before returning,
+        // so the release store publishes the checked prefix without another SYS fence.
         deviceAtomic(lane->next_retire).store(next, cuda::memory_order_release);
     }
     if (result == NIXL_ERR_BACKEND) {
@@ -168,7 +177,9 @@ submitLockedImpl(GpunetioDeviceLane *lane,
                  uint32_t remote_key,
                  size_t bytes,
                  uint64_t flags,
-                 xferStatusH *status) {
+                 xferStatusH *status,
+                 const BlueFlameFields &bf_fields,
+                 bool &released) {
     static_assert(op == operation::get || op == operation::put,
                   "Unsupported native data operation");
     static_assert(!append_dump || op == operation::get, "DUMP is only valid for GET");
@@ -178,6 +189,113 @@ submitLockedImpl(GpunetioDeviceLane *lane,
             // A BlueFlame QP carries one 64 B WQEBB per notification. Reject shapes that
             // would need the regular doorbell before reserving a slot or mutating status.
             return NIXL_ERR_NOT_SUPPORTED;
+        }
+    }
+    if constexpr (blue_flame && op == operation::put) {
+        // Fast path for one-WQE BlueFlame PUT from the CTA's linear thread zero.
+        // All QP and lane fields are loaded once into registers before any store so
+        // the submission does not serialize on aliased reloads through qp/lane.
+        if (!(flags & nixl::gpu::flags::defer) && bytes <= DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE &&
+            threadIdx.x == 0 && threadIdx.y == 0 && threadIdx.z == 0) {
+            const uint64_t active = lane->active_ticket;
+            const uint64_t next_ret = lane->next_retire;
+            const uint64_t generation = lane->generation;
+            const uint64_t sq_rsvd = qp->sq_rsvd_index;
+            if (active != ~uint64_t{0} && generation != ~uint64_t{0} && sq_rsvd == active &&
+                capacity > 0 && active - next_ret < capacity - 1) {
+                const uint64_t sq_wqe_pi = qp->sq_wqe_pi;
+                uint8_t *const sq_wqe_daddr = bf_fields.sq_wqe_daddr;
+                const uint16_t sq_wqe_mask = bf_fields.sq_wqe_mask;
+                const uint32_t qpn_ds_3ds = bf_fields.qpn_ds_3ds;
+                const uint32_t qpn_ds_be = bf_fields.qpn_ds_be;
+                uint64_t *const sq_db = bf_fields.sq_db;
+                __be32 *const sq_dbrec = bf_fields.sq_dbrec;
+                const uint64_t ticket = active;
+                const uint64_t prod = ticket + 1;
+                // Build the WQE from the cached QP fields, stage it in shared memory
+                // for the BlueFlame prefetch, then copy the three segments to the SQ
+                // slot with cache-streaming stores.
+                __shared__ __align__(16) doca_gpu_dev_verbs_wqe staged;
+                const uint64_t c0 =
+                    uint64_t(doca_gpu_dev_verbs_bswap32(
+                        (static_cast<uint32_t>(ticket) << DOCA_GPUNETIO_VERBS_WQE_IDX_SHIFT) |
+                        DOCA_GPUNETIO_MLX5_OPCODE_RDMA_WRITE)) |
+                    (uint64_t(qpn_ds_3ds) << 32);
+                const uint64_t c1 = uint64_t(DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE) << 24;
+                const uint64_t r0 = doca_gpu_dev_verbs_bswap64(remote_address);
+#if DOCA_GPUNETIO_VERBS_MKEY_SWAPPED == 1
+                const uint32_t rk = remote_key;
+                const uint32_t lk = local_key;
+#else
+                const uint32_t rk = doca_gpu_dev_verbs_bswap32(remote_key);
+                const uint32_t lk = doca_gpu_dev_verbs_bswap32(local_key);
+#endif
+                const uint64_t r1 = uint64_t(rk);
+                const uint64_t d0 =
+                    uint64_t(doca_gpu_dev_verbs_bswap32(static_cast<uint32_t>(bytes))) |
+                    (uint64_t(lk) << 32);
+                const uint64_t d1 = doca_gpu_dev_verbs_bswap64(local_address);
+                auto *const staged64 = reinterpret_cast<uint64_t *>(&staged);
+                staged64[0] = c0;
+                staged64[1] = c1;
+                staged64[2] = r0;
+                staged64[3] = r1;
+                staged64[4] = d0;
+                staged64[5] = d1;
+                const bool advance = sq_wqe_pi < prod;
+#if defined(DOCA_GPUNETIO_VERBS_HAS_TMA_COPY)
+                if (advance) {
+                    asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+                    void *const bf_ptr = (void *)doca_gpu_dev_verbs_load_const((uintptr_t *)&sq_db);
+                    uint64_t *const wqe64 = (uint64_t *)&staged;
+                    asm volatile("cp.async.bulk.global.shared::cta.bulk_group [%0], [%1], 64;"
+                                 :
+                                 : "l"(bf_ptr), "l"(wqe64));
+                }
+#endif
+                if (advance) {
+                    const uint32_t dbr_val = static_cast<uint32_t>(
+                        doca_gpu_dev_verbs_prepare_dbr(static_cast<uint32_t>(prod)));
+                    asm volatile("st.relaxed.sys.global.b32 [%0], %1;"
+                                 :
+                                 : "l"(sq_dbrec), "r"(dbr_val)
+                                 : "memory");
+                }
+                auto *wqe = reinterpret_cast<doca_gpu_dev_verbs_wqe *>(
+                    sq_wqe_daddr + ((ticket & sq_wqe_mask) << DOCA_GPUNETIO_MLX5_WQE_SQ_SHIFT));
+                uint64_t *dst = reinterpret_cast<uint64_t *>(wqe);
+                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst), "l"(c0), "l"(c1)
+                             : "memory");
+                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst + 2), "l"(r0), "l"(r1)
+                             : "memory");
+                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst + 4), "l"(d0), "l"(d1)
+                             : "memory");
+                if (advance) {
+                    asm volatile("fence.release.gpu;" ::: "memory");
+                    const uint64_t db_val =
+                        uint64_t(doca_gpu_dev_verbs_bswap32(static_cast<uint32_t>(prod)
+                                                            << DOCA_GPUNETIO_VERBS_WQE_IDX_SHIFT)) |
+                        (uint64_t(qpn_ds_be) << 32);
+                    doca_gpu_dev_verbs_store_relaxed_mmio(sq_db, db_val);
+                }
+                const uint64_t new_pi = sq_wqe_pi < prod ? prod : sq_wqe_pi;
+                qp->sq_lock = 0;
+                qp->sq_wqe_pi = new_pi;
+                qp->sq_rsvd_index = prod;
+                qp->sq_ready_index = prod;
+                lane->generation = generation + 1;
+                lane->active_ticket = prod;
+                if (status) {
+                    auto *payload = statusPayload(status);
+                    *payload = {lane, ticket, NIXL_IN_PROG, 1};
+                    status->mode = exec_mode_t::GPUNETIO_DIRECT;
+                }
+                deviceAtomic(lane->phase)
+                    .store(next_ret == prod ? gpunetio_lane_phase_idle : gpunetio_lane_phase_posted,
+                           cuda::memory_order_release);
+                released = true;
+                return NIXL_IN_PROG;
+            }
         }
     }
     const uint64_t chunks = 1 + (bytes - 1) / DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE;
@@ -310,7 +428,9 @@ submitLocked(GpunetioDeviceLane *lane,
              uint32_t remote_key,
              size_t bytes,
              uint64_t flags,
-             xferStatusH *status) {
+             xferStatusH *status,
+             const BlueFlameFields &bf_fields,
+             bool &released) {
     // A bound lane keeps its QP, and a rebind writes a fresh lane, so the QP is checked
     // only until a GET or PUT on a need_mcst=false QP stores its capacity.
     uint32_t capacity = lane->capacity;
@@ -336,7 +456,9 @@ submitLocked(GpunetioDeviceLane *lane,
                                                                  remote_key,
                                                                  bytes,
                                                                  flags,
-                                                                 status);
+                                                                 status,
+                                                                 bf_fields,
+                                                                 released);
         }
         lane->capacity = capacity;
     }
@@ -349,7 +471,9 @@ submitLocked(GpunetioDeviceLane *lane,
                                                    remote_key,
                                                    bytes,
                                                    flags,
-                                                   status);
+                                                   status,
+                                                   bf_fields,
+                                                   released);
 }
 
 template<operation op, level_t level>
@@ -403,46 +527,75 @@ submit(const memViewElem &local,
     // before taking the lane, so the locked path does not wait for them.
     auto *const qp = lane->qp;
     const bool blue_flame = lane->blue_flame;
+    // Immutable QP fields are loaded before lane acquisition so these cache lines are
+    // in registers by the time the BlueFlame fast path prepares and rings the WQE.
+    BlueFlameFields bf_fields{};
+    if constexpr (op == operation::put) {
+        if (blue_flame) {
+            bf_fields.sq_wqe_daddr = qp->sq_wqe_daddr;
+            bf_fields.sq_wqe_mask = qp->sq_wqe_mask;
+            bf_fields.qpn_ds_3ds = qp->sq_num_shift8_be_3ds;
+            bf_fields.qpn_ds_be = qp->sq_num_shift8_be;
+            bf_fields.sq_db = qp->sq_db;
+            bf_fields.sq_dbrec = qp->sq_dbrec;
+        }
+    }
     const GpunetioViewElem re = rv.elems[remote.index];
     const GpunetioViewElem le = lv.elems[local.index];
     // A THREAD producer needs no fence of its own: the SDK's GPU-scope release before the
     // doorbell covers its source stores, and a deferred PUT reaches a later publisher through
     // the lane's release/acquire (see putReleaseScope).
     auto phase = deviceAtomic(lane->phase);
-    // The first load is issued with the element loads, before their checks.
-    uint32_t previous = phase.load(cuda::memory_order_acquire);
-    uint64_t ra, la;
-    if (!re.valid || re.peer_slot != gpunetio_remote_peer_slot ||
-        !rangeIsValid(re.base, re.length, remote.offset, bytes, &ra) || !le.valid ||
-        le.peer_slot != gpunetio_local_peer_slot ||
-        !rangeIsValid(le.base, le.length, local.offset, bytes, &la)) {
-        return NIXL_ERR_INVALID_PARAM;
-    }
+    // The idle lane is the common steady state: acquire it with one atomic instead of
+    // an acquire load followed by a CAS. On failure the failed CAS supplies the phase.
+    uint32_t previous = gpunetio_lane_phase_idle;
+    bool acquired = phase.compare_exchange_strong(previous,
+                                                  gpunetio_lane_phase_scalar,
+                                                  cuda::memory_order_acquire,
+                                                  cuda::memory_order_acquire);
     // Retry without sleeping: a nanosleep backoff measured slower
     // with 128 THREAD callers sharing one channel.
-    for (;; previous = phase.load(cuda::memory_order_acquire)) {
+    while (!acquired) {
         if (previous == gpunetio_lane_phase_failed) {
             return NIXL_ERR_BACKEND;
         }
         if (previous == gpunetio_lane_phase_posting) {
             return NIXL_ERR_NOT_ALLOWED; // A readSession owns the lane until finish().
         }
-        if ((previous == gpunetio_lane_phase_idle || previous == gpunetio_lane_phase_posted ||
-             previous == gpunetio_lane_phase_posted_unpublished) &&
-            phase.compare_exchange_weak(previous,
-                                        gpunetio_lane_phase_scalar,
-                                        cuda::memory_order_acquire,
-                                        cuda::memory_order_acquire)) {
-            // Unlock inside this branch before leaving the loop: same-warp callers may contend.
-            const auto result = blue_flame ?
-                submitLocked<op, true>(lane, qp, la, le.key, ra, re.key, bytes, flags, status) :
-                submitLocked<op, false>(lane, qp, la, le.key, ra, re.key, bytes, flags, status);
-            const bool published = blue_flame || !(flags & nixl::gpu::flags::defer);
-            unlockLane(lane,
-                       result == NIXL_IN_PROG ? published : previous == gpunetio_lane_phase_posted);
-            return result;
+        if (previous == gpunetio_lane_phase_idle || previous == gpunetio_lane_phase_posted ||
+            previous == gpunetio_lane_phase_posted_unpublished) {
+            if (phase.compare_exchange_weak(previous,
+                                            gpunetio_lane_phase_scalar,
+                                            cuda::memory_order_acquire,
+                                            cuda::memory_order_acquire)) {
+                acquired = true;
+                break;
+            }
+            continue;
         }
+        previous = phase.load(cuda::memory_order_acquire);
     }
+    uint64_t ra, la;
+    if (!re.valid || re.peer_slot != gpunetio_remote_peer_slot ||
+        !rangeIsValid(re.base, re.length, remote.offset, bytes, &ra) || !le.valid ||
+        le.peer_slot != gpunetio_local_peer_slot ||
+        !rangeIsValid(le.base, le.length, local.offset, bytes, &la)) {
+        phase.store(previous, cuda::memory_order_release);
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    // Unlock inside this branch before leaving this function: same-warp callers may contend.
+    bool released = false;
+    const auto result = blue_flame ?
+        submitLocked<op, true>(
+            lane, qp, la, le.key, ra, re.key, bytes, flags, status, bf_fields, released) :
+        submitLocked<op, false>(
+            lane, qp, la, le.key, ra, re.key, bytes, flags, status, bf_fields, released);
+    if (!released) {
+        const bool published = blue_flame || !(flags & nixl::gpu::flags::defer);
+        unlockLane(lane,
+                   result == NIXL_IN_PROG ? published : previous == gpunetio_lane_phase_posted);
+    }
+    return result;
 }
 
 __device__ inline nixl_status_t
@@ -458,16 +611,25 @@ pollStatus(xferStatusH &status) {
     // Bound-lane constants, read before the acquires below (see submit).
     auto *const qp = lane->qp;
     const bool blue_flame = lane->blue_flame;
-    if (payload->ticket < deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire)) {
+    auto phase = deviceAtomic(lane->phase);
+    // After a put the lane is posted; acquire it with one CAS overlapped with the
+    // retirement load instead of a load followed by a CAS.
+    uint32_t previous = gpunetio_lane_phase_posted;
+    bool poll_acquired = phase.compare_exchange_strong(previous,
+                                                       gpunetio_lane_phase_scalar,
+                                                       cuda::memory_order_acquire,
+                                                       cuda::memory_order_acquire);
+    const uint64_t retired = deviceAtomic(lane->next_retire).load(cuda::memory_order_acquire);
+    if (payload->ticket < retired) {
+        if (poll_acquired) {
+            phase.store(gpunetio_lane_phase_posted, cuda::memory_order_release);
+        }
         payload->cached_status = NIXL_SUCCESS;
         return NIXL_SUCCESS;
     }
-    auto phase = deviceAtomic(lane->phase);
-    // Only a POSTED lane has requests to retire: exchange it directly. A failed exchange
-    // returns the phase, with the same acquire as a load.
-    uint32_t previous = phase.load(cuda::memory_order_acquire);
+    // Only a POSTED lane has requests to retire.
     bool need_publish = false;
-    for (;;) {
+    while (!poll_acquired) {
         if (previous == gpunetio_lane_phase_failed) {
             // Acquiring FAILED also acquires the successfully checked prefix before the error.
             const auto result =
@@ -486,6 +648,7 @@ pollStatus(xferStatusH &status) {
                                         gpunetio_lane_phase_scalar,
                                         cuda::memory_order_acquire,
                                         cuda::memory_order_acquire)) {
+            poll_acquired = true;
             break;
         }
     }
