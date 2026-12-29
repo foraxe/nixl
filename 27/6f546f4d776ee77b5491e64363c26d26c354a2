@@ -1,0 +1,28 @@
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_b724e13e570cf1::t_0659ad97eddac8 659-660
+  s_b724e13e570cf1::t_0a37ed3f879929 669
+  s_b724e13e570cf1::t_5d3b1ab2dd6134 682
+  s_b724e13e570cf1::t_4652ddb4d29458 656
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "276f546f4d776ee77b5491e64363c26d26c354a2",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_0659ad97eddac8": 182,
+    "t_0a37ed3f879929": 186,
+    "t_4652ddb4d29458": 186,
+    "t_5d3b1ab2dd6134": 186
+  }
+}

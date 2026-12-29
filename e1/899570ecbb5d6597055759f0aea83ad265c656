@@ -1,0 +1,31 @@
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_b724e13e570cf1::t_53cf43caccdeba 120-128,157-158,180-182,194-214,218-223,225-233,236-248,250-266,273-275,278-293,295-300,431-433,459-461,474,530-542,549-555,558,565-574,576-582,584-588,593-595,598,614-621,623-626,630,632,651
+  s_b724e13e570cf1::t_82264259218c53 215-217,224,234-235,249,267-272,276-277,294,475-476,583,589-592,596,622
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e1899570ecbb5d6597055759f0aea83ad265c656",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_20682d8f8e4faf": 205,
+    "t_22b69d8a2d4162": 205,
+    "t_2777084f5f672d": 205,
+    "t_46a76dd33120d0": 205,
+    "t_53cf43caccdeba": 205,
+    "t_82264259218c53": 205,
+    "t_bec9ef87af841c": 205,
+    "t_c47695874fa50c": 205,
+    "t_f505d88e69a894": 205
+  }
+}

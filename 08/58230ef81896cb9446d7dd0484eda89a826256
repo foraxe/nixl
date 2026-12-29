@@ -1,0 +1,49 @@
+src/api/device/gpu/impl/gpunetio/device_gpunetio_batch.cuh
+  s_b724e13e570cf1::t_71da780151dc18 142
+src/api/device/gpu/impl/device_dispatch.cuh
+  s_b724e13e570cf1::t_71da780151dc18 171-174
+src/plugins/gpunetio/verbs/verbs.cpp
+  s_b724e13e570cf1::t_71da780151dc18 362-363,447-450,452-453
+src/plugins/gpunetio/gpunetio_backend.h
+  s_b724e13e570cf1::t_71da780151dc18 157-159
+src/plugins/gpunetio/gpunetio_plugin.cpp
+  s_b724e13e570cf1::t_71da780151dc18 66
+test/unit/plugins/gpunetio/README.md
+  s_b724e13e570cf1::t_71da780151dc18 58-89
+test/unit/plugins/gpunetio/meson.build
+  s_b724e13e570cf1::t_71da780151dc18 31-37
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_b724e13e570cf1::t_71da780151dc18 49-68,80-87,103-105,107-109,112,118,120,125-134,156-158,160-180,182,195-196,199,208-213,215-263,267,271,273,278-281,287,291,301,303-311,313,315,320-321,325,327-337,341-350,353,355-360,364-375,392-396,399-411,414-415,421,434-436,453-455,461-464,468-476,481-487,533-563
+src/api/device/gpu/impl/gpunetio/device_gpunetio_types.h
+  s_b724e13e570cf1::t_71da780151dc18 20-23,44-45,47-50,76-78,80-82,98,106
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_b724e13e570cf1::t_71da780151dc18 30,462-494,497-498,1292-1294,1303
+src/plugins/gpunetio/gpunetio_device_memview.cpp
+  s_b724e13e570cf1::t_71da780151dc18 66,223-224,227-229,261-262,281
+src/plugins/gpunetio/README.md
+  s_b724e13e570cf1::t_71da780151dc18 59-60,62,64-65,68,70,75,79,83,86,89,105,107-108,122-137,143-144,146,149,151,155,166,168,173-174,182-189,201-210,212,238,240-244
+src/api/device/gpu/impl/gpunetio/device_gpunetio_compat.cuh
+  s_b724e13e570cf1::t_71da780151dc18 58-63,66-68,71-77
+  s_b724e13e570cf1::t_d9cb4339570de6 78
+test/unit/plugins/gpunetio/nixl_gpunetio_device_put_test.cu
+  s_b724e13e570cf1::t_71da780151dc18 1-454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "0858230ef81896cb9446d7dd0484eda89a826256",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_71da780151dc18": 189
+  }
+}

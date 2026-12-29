@@ -1,0 +1,25 @@
+src/plugins/gpunetio/gpunetio_backend.h
+  s_f4ecdc97fbe5c3::t_8e36221e7fcd6a 162-166
+src/plugins/gpunetio/gpunetio_backend.cpp
+  s_f4ecdc97fbe5c3::t_c514261973adbb 446-448
+  s_f4ecdc97fbe5c3::t_8e36221e7fcd6a 429-440,442-444,449
+src/plugins/gpunetio/README.md
+  s_f4ecdc97fbe5c3::t_81d17e5c6ecf01 60-65,72-74
+  s_f4ecdc97fbe5c3::t_48d45d04bb944a 66-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c6fb35f269882f1a5e166b045d473e174585d133",
+  "prompts": {},
+  "sessions": {
+    "s_f4ecdc97fbe5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1a0b5-a6d4-72d0-a235-18ac3c6a5232",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}

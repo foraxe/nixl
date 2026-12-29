@@ -1,0 +1,24 @@
+src/api/device/gpu/impl/gpunetio/device_gpunetio.cuh
+  s_b724e13e570cf1::t_5d6459e416dd44 98-101,442
+src/api/device/gpu/impl/gpunetio/device_gpunetio_scalar_batch.cuh
+  s_b724e13e570cf1::t_5d6459e416dd44 203,578-579,612-623,667-668,764-767
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6fff90ea4b6adaaa7dc04aa40b8af1a9001a976a",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5d6459e416dd44": 205
+  }
+}

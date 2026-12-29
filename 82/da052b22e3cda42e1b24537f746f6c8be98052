@@ -1,0 +1,49 @@
+src/api/device/gpu/meson.build
+  s_b724e13e570cf1::t_71da780151dc18 32
+test/unit/plugins/gpunetio/meson.build
+  s_b724e13e570cf1::t_71da780151dc18 37-42
+src/api/device/gpu/nixl_device.cuh
+  s_b724e13e570cf1::t_71da780151dc18 30
+src/api/device/gpu/impl/gpunetio/device_gpunetio_scalar_batch.cuh
+  s_b724e13e570cf1::t_71da780151dc18 1-65,67-101,104-318,322,324-419,426-427,432-511,513-515,517-585,593-737
+  s_b724e13e570cf1::t_0679a63bbebdd9 66
+  s_b724e13e570cf1::t_f8ae9f33e05c22 102-103,319-321,323,512,516
+  s_b724e13e570cf1::t_352f5e0a72fd47 586-592
+  s_b724e13e570cf1::t_19ae164dbad9c1 420-425,428-431
+test/unit/plugins/gpunetio/nixl_gpunetio_device_scalar_batch_test.cu
+  s_b724e13e570cf1::t_cf583d8954c126 840-851
+  s_b724e13e570cf1::t_b0c959fb962596 13
+  s_b724e13e570cf1::t_25296cd6abfe52 15,551-552,573-574,594,596,602,604,606-608,613-615,628-655,855
+  s_b724e13e570cf1::t_24d92a48bc56df 706
+  s_b724e13e570cf1::t_fe168b22dfbf69 694-695
+  s_b724e13e570cf1::t_71da780151dc18 1-12,14,16-550,553-572,575-593,595,597-601,603,605,609-612,616-625,656,658-693,696-705,707-839,852-854,857-864
+  s_b724e13e570cf1::t_bd55c6bb09936d 626-627,657,856
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "82da052b22e3cda42e1b24537f746f6c8be98052",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": null
+    }
+  },
+  "trace_turns": {
+    "t_0679a63bbebdd9": 189,
+    "t_19ae164dbad9c1": 189,
+    "t_24d92a48bc56df": 189,
+    "t_25296cd6abfe52": 189,
+    "t_352f5e0a72fd47": 189,
+    "t_b0c959fb962596": 189,
+    "t_cf583d8954c126": 189,
+    "t_f8ae9f33e05c22": 189,
+    "t_f9870cde8f4960": 189,
+    "t_fe168b22dfbf69": 189
+  }
+}

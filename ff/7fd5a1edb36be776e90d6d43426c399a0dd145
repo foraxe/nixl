@@ -1,0 +1,22 @@
+test/unit/plugins/gpunetio/nixl_gpunetio_progress_mode_test.cu
+  s_c6e014a2ebae5e::t_7a84e90aef63c6 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "ff7fd5a1edb36be776e90d6d43426c399a0dd145",
+  "prompts": {},
+  "sessions": {
+    "s_c6e014a2ebae5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7a84e90aef63c6": 142
+  }
+}

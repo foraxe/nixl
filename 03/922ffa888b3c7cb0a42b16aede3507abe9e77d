@@ -1,0 +1,27 @@
+src/api/device/gpu/nixl_device.cuh
+  s_b724e13e570cf1::t_71da780151dc18 30
+test/unit/plugins/gpunetio/meson.build
+  s_b724e13e570cf1::t_71da780151dc18 37-42
+src/api/device/gpu/impl/gpunetio/device_gpunetio_scalar_batch.cuh
+  s_b724e13e570cf1::t_71da780151dc18 1-726
+src/api/device/gpu/meson.build
+  s_b724e13e570cf1::t_71da780151dc18 32
+test/unit/plugins/gpunetio/nixl_gpunetio_device_scalar_batch_test.cu
+  s_b724e13e570cf1::t_71da780151dc18 1-821
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "03922ffa888b3c7cb0a42b16aede3507abe9e77d",
+  "prompts": {},
+  "sessions": {
+    "s_b724e13e570cf1": {
+      "agent_id": {
+        "tool": "antcc",
+        "id": "7c8d08ff-e6b6-4e56-98b7-2ceee47632fc",
+        "model": "antchat/DeepSeek-V4.1-Flash-1214"
+      },
+      "human_author": "yunzhi <ningyunxiao.nyx@antgroup.com>"
+    }
+  }
+}
