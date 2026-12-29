@@ -213,6 +213,9 @@ private:
     // Map of agent name to saved nixlDocaConnection info
     std::unordered_map<std::string, nixlDocaConnection> remoteConnMap;
     std::unordered_map<std::string, struct nixlDocaRdmaQp *> qpMap;
+    mutable std::mutex hostCqLock_;
+    mutable std::unordered_map<uint64_t, void *> hostWrReq_;
+
     std::unique_ptr<nixlDocaRdmaQp> retainedQp_;
     bool qpRollbackFailed_ = false;
     std::unordered_map<std::string, int> connMap;
@@ -228,6 +231,11 @@ private:
 
         cudaStream_t stream;
         bool attachedStream = false;
+        bool hostPath = false;
+        uint32_t hostWrs = 0;
+        std::atomic<uint32_t> hostDone{0};
+        std::atomic<bool> hostError{false};
+        struct nixlDocaRdmaQp *hostPeer = nullptr;
         uint32_t devId;
         std::vector<uint32_t> positions;
         std::vector<uint32_t> qpOwners;
@@ -247,6 +255,15 @@ private:
             }
         }
     };
+
+    nixl_status_t
+    createHostQpLocal(struct nixlDocaRdmaQp *rdma_qp);
+    nixl_status_t
+    connectHostQp(struct nixlDocaRdmaQp *rdma_qp);
+    nixl_status_t
+    postHostWrite(nixlDocaBckndReq *request, struct nixlDocaRdmaQp *peer) const;
+    void
+    drainHostCq(struct nixlDocaRdmaQp *peer) const;
 
     void
     retireRequest(nixlDocaBckndReq *request) const;
