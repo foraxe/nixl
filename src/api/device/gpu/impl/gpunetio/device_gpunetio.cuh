@@ -118,12 +118,10 @@ publish(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp) {
 
 // The scalar owner checks every CQE. Polling only the target would skip earlier errors.
 struct BlueFlameFields {
-    uint8_t *sq_wqe_daddr;
     uint64_t *sq_db;
     __be32 *sq_dbrec;
     uint32_t qpn_ds_3ds;
     uint32_t qpn_ds_be;
-    uint16_t sq_wqe_mask;
 };
 
 template<bool blue_flame>
@@ -204,17 +202,14 @@ submitLockedImpl(GpunetioDeviceLane *lane,
             if (active != ~uint64_t{0} && generation != ~uint64_t{0} && sq_rsvd == active &&
                 capacity > 0 && active - next_ret < capacity - 1) {
                 const uint64_t sq_wqe_pi = qp->sq_wqe_pi;
-                uint8_t *const sq_wqe_daddr = bf_fields.sq_wqe_daddr;
-                const uint16_t sq_wqe_mask = bf_fields.sq_wqe_mask;
                 const uint32_t qpn_ds_3ds = bf_fields.qpn_ds_3ds;
                 const uint32_t qpn_ds_be = bf_fields.qpn_ds_be;
                 uint64_t *const sq_db = bf_fields.sq_db;
                 __be32 *const sq_dbrec = bf_fields.sq_dbrec;
                 const uint64_t ticket = active;
                 const uint64_t prod = ticket + 1;
-                // Build the WQE from the cached QP fields, stage it in shared memory
-                // for the BlueFlame prefetch, then copy the three segments to the SQ
-                // slot with cache-streaming stores.
+                // Build the WQE from the cached QP fields and stage it in shared
+                // memory for the BlueFlame copy into the NIC doorbell buffer.
                 __shared__ __align__(16) doca_gpu_dev_verbs_wqe staged;
                 const uint64_t c0 =
                     uint64_t(doca_gpu_dev_verbs_bswap32(
@@ -261,15 +256,6 @@ submitLockedImpl(GpunetioDeviceLane *lane,
                                  : "l"(sq_dbrec), "r"(dbr_val)
                                  : "memory");
                 }
-                auto *wqe = reinterpret_cast<doca_gpu_dev_verbs_wqe *>(
-                    sq_wqe_daddr + ((ticket & sq_wqe_mask) << DOCA_GPUNETIO_MLX5_WQE_SQ_SHIFT));
-                uint64_t *dst = reinterpret_cast<uint64_t *>(wqe);
-                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst), "l"(c0), "l"(c1)
-                             : "memory");
-                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst + 2), "l"(r0), "l"(r1)
-                             : "memory");
-                asm volatile("st.weak.cs.v2.b64 [%0], {%1, %2};" ::"l"(dst + 4), "l"(d0), "l"(d1)
-                             : "memory");
                 if (advance) {
                     asm volatile("fence.release.gpu;" ::: "memory");
                     const uint64_t db_val =
@@ -532,8 +518,6 @@ submit(const memViewElem &local,
     BlueFlameFields bf_fields{};
     if constexpr (op == operation::put) {
         if (blue_flame) {
-            bf_fields.sq_wqe_daddr = qp->sq_wqe_daddr;
-            bf_fields.sq_wqe_mask = qp->sq_wqe_mask;
             bf_fields.qpn_ds_3ds = qp->sq_num_shift8_be_3ds;
             bf_fields.qpn_ds_be = qp->sq_num_shift8_be;
             bf_fields.sq_db = qp->sq_db;
