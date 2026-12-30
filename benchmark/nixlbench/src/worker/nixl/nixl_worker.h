@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,72 +15,112 @@
  * limitations under the License.
  */
 
-#ifndef __NIXL_WORKER_H
-#define __NIXL_WORKER_H
+#ifndef NIXL_BENCHMARK_NIXLBENCH_SRC_WORKER_NIXL_NIXL_WORKER_H
+#define NIXL_BENCHMARK_NIXLBENCH_SRC_WORKER_NIXL_NIXL_WORKER_H
 
 #include "config.h"
 #include <iostream>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 #include <optional>
 #include <memory>
+#include <span>
+#include <unistd.h>
+#include <functional>
 #include <nixl.h>
+#include <nixl_types.h>
 #include "utils/utils.h"
 #include "worker/worker.h"
+#include <random>
+#include "worker/nixl/nixl_mem_region.h"
 
-struct xferFileState {
-    int fd;
-    uint64_t file_size;
-    uint64_t offset;
+// Use shared GusliDeviceConfig and parseGusliDeviceList declared in utils.h
+
+class xferBenchNixlWorker : public xferBenchWorker {
+private:
+    nixlAgent *agent;
+    nixlBackendH *backend_engine;
+    nixl_mem_t seg_type;
+    std::vector<xferFileState> remote_fds;
+    std::vector<NixlMemRegion> remote_regs_;
+    std::vector<NixlMemRegion> local_regs_;
+    // DOCA_MEMOS uses raw IOV lists (not NixlMemRegion) because the OBJ_SEG
+    // cleanup path would call rmObj, which DOCA_MEMOS does not support.
+    std::vector<std::vector<xferBenchIOV>> remote_iovs;
+    std::vector<GusliDeviceConfig> gusli_devices;
+    std::string remote_agent_name;
+    std::optional<xferBenchIOV> completion_counter_iov;
+    std::string wqs_run_prefix_;
+    uint64_t next_wqs_object_ = 0;
+
+public:
+    explicit xferBenchNixlWorker(const std::vector<std::string> &devices);
+    ~xferBenchNixlWorker() override;
+
+    // Memory management
+    std::vector<std::vector<xferBenchIOV>>
+    allocateMemory(int num_threads) override;
+    void
+    deallocateMemory(std::vector<std::vector<xferBenchIOV>> &iov_lists) override;
+
+    // Communication and synchronization
+    int
+    exchangeMetadata() override;
+    std::vector<std::vector<xferBenchIOV>>
+    exchangeIOV(const std::vector<std::vector<xferBenchIOV>> &local_iov_lists,
+                size_t block_size) override;
+    void
+    poll(size_t block_size) override;
+    int
+    synchronizeStart();
+
+    // Data operations
+    std::variant<xferBenchStats, int>
+    transfer(size_t block_size,
+             const std::vector<std::vector<xferBenchIOV>> &local_iov_lists,
+             const std::vector<std::vector<xferBenchIOV>> &remote_iov_lists) override;
+
+    bool
+    validateTransfer(bool is_initiator,
+                     std::vector<std::vector<xferBenchIOV>> &local_iov_lists,
+                     std::vector<std::vector<xferBenchIOV>> &remote_iov_lists) override;
+
+private:
+    nixl_status_t
+    transferObjects(nixl_xfer_op_t operation,
+                    const std::vector<xferBenchIOV> &local,
+                    const std::vector<xferBenchIOV> &remote);
+    std::optional<xferBenchIOV>
+    initBasicDescDram(size_t buffer_size, int mem_dev_id);
+    std::optional<xferBenchIOV>
+    initBasicDescVram(size_t buffer_size, int mem_dev_id);
+    std::optional<xferBenchIOV>
+    initBasicDescFile(size_t buffer_size, xferFileState &fstate, int mem_dev_id);
+    std::optional<xferBenchIOV>
+    initBasicDescObj(size_t buffer_size, int mem_dev_id, std::string name);
+    std::optional<xferBenchIOV>
+    initBasicDescBlk(size_t buffer_size, int mem_dev_id, size_t dev_offset);
+    bool
+    ensureFileHasConsistencyData(const GusliDeviceConfig &device, size_t size);
+    uint64_t
+    getFileOffset(size_t current_offset, size_t max_offset_in_blocks, size_t block_size);
+    void
+    releaseMemView(nixlMemViewH &mvh);
+    nixlMemViewH
+    prepareGPULocalView(std::span<const std::vector<xferBenchIOV>> local_iov_lists);
+    nixlMemViewH
+    prepareGPURemoteView(std::span<const std::vector<xferBenchIOV>> remote_iov_lists);
+    std::optional<xferBenchIOV>
+    initCompletionCounterVram();
+    bool
+    waitForDeviceCompletionCounter(const xferBenchIOV &counter_iov,
+                                   uint64_t expected_value,
+                                   const char *phase,
+                                   const std::function<void()> &checkLiveness);
+
+    std::mt19937_64 default_rng_;
 };
 
-class xferBenchNixlWorker: public xferBenchWorker {
-    private:
-        nixlAgent* agent;
-        nixlBackendH* backend_engine;
-        nixl_mem_t seg_type;
-        std::vector<xferFileState> remote_fds;
-        std::vector<std::vector<xferBenchIOV>> remote_iovs;
-    public:
-        xferBenchNixlWorker(int *argc, char ***argv, std::vector<std::string> devices);
-        ~xferBenchNixlWorker();  // Custom destructor to clean up resources
-
-        // Memory management
-        std::vector<std::vector<xferBenchIOV>> allocateMemory(int num_threads) override;
-        void deallocateMemory(std::vector<std::vector<xferBenchIOV>> &iov_lists) override;
-
-        // Communication and synchronization
-        int exchangeMetadata() override;
-        std::vector<std::vector<xferBenchIOV>>
-        exchangeIOV(const std::vector<std::vector<xferBenchIOV>> &local_iov_lists,
-                    size_t block_size) override;
-        void
-        poll(size_t block_size) override;
-        int
-        synchronizeStart();
-
-        // Data operations
-        std::variant<xferBenchStats, int>
-        transfer(size_t block_size,
-                 const std::vector<std::vector<xferBenchIOV>> &local_iov_lists,
-                 const std::vector<std::vector<xferBenchIOV>> &remote_iov_lists) override;
-
-    private:
-        std::optional<xferBenchIOV>
-        initBasicDescDram(size_t buffer_size, int mem_dev_id);
-        void cleanupBasicDescDram(xferBenchIOV &basic_desc);
-#if HAVE_CUDA
-        std::optional<xferBenchIOV> initBasicDescVram(size_t buffer_size, int mem_dev_id);
-        void cleanupBasicDescVram(xferBenchIOV &basic_desc);
-#endif
-        std::optional<xferBenchIOV>
-        initBasicDescFile(size_t buffer_size, xferFileState &fstate, int mem_dev_id);
-        void cleanupBasicDescFile(xferBenchIOV &basic_desc);
-        std::optional<xferBenchIOV>
-        initBasicDescObj(size_t buffer_size, int mem_dev_id, std::string name);
-        void
-        cleanupBasicDescObj(xferBenchIOV &basic_desc);
-};
-
-#endif // __NIXL_WORKER_H
+#endif // NIXL_BENCHMARK_NIXLBENCH_SRC_WORKER_NIXL_NIXL_WORKER_H

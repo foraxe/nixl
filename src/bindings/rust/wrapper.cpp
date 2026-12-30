@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,11 +23,25 @@
 #include <cstring>
 #include <exception>
 #include <iterator>
-#include <map>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
 #include <chrono>
 
+static nixl_thread_sync_t
+nixl_capi_thread_sync_to_nixl(nixl_capi_thread_sync_t sync) {
+    switch (sync) {
+    case NIXL_CAPI_THREAD_SYNC_NONE:
+        return nixl_thread_sync_t::NIXL_THREAD_SYNC_NONE;
+    case NIXL_CAPI_THREAD_SYNC_STRICT:
+        return nixl_thread_sync_t::NIXL_THREAD_SYNC_STRICT;
+    case NIXL_CAPI_THREAD_SYNC_RW:
+        return nixl_thread_sync_t::NIXL_THREAD_SYNC_RW;
+    default:
+        return nixl_thread_sync_t::NIXL_THREAD_SYNC_DEFAULT;
+    }
+}
 
 extern "C" {
 // Internal struct definitions to match our opaque types
@@ -88,6 +102,13 @@ struct nixl_capi_query_resp_list_s {
     std::vector<nixl_query_resp_t> responses;
 };
 
+struct nixl_capi_remote_dlist_s {
+    nixl_remote_dlist_t *dlist;
+};
+
+static nixl_capi_status_t
+nixl_capi_status_from_nixl_status(nixl_status_t status);
+
 nixl_capi_status_t
 nixl_capi_create_agent(const char* name, nixl_capi_agent_t* agent)
 {
@@ -96,14 +117,15 @@ nixl_capi_create_agent(const char* name, nixl_capi_agent_t* agent)
   }
 
   try {
-    nixlAgentConfig nixl_config(true);  // Use progress thread
-    std::string agent_name = name;
-    auto inner = new nixlAgent(agent_name, nixl_config);
+      nixlAgentConfig nixl_config;
+      nixl_config.useProgThread = true;
+      std::string agent_name = name;
+      auto inner = new nixlAgent(agent_name, nixl_config);
 
-    auto agent_handle = new nixl_capi_agent_s;
-    agent_handle->inner = inner;
-    *agent = agent_handle;
-    return NIXL_CAPI_SUCCESS;
+      auto agent_handle = new nixl_capi_agent_s;
+      agent_handle->inner = inner;
+      *agent = agent_handle;
+      return NIXL_CAPI_SUCCESS;
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -111,20 +133,47 @@ nixl_capi_create_agent(const char* name, nixl_capi_agent_t* agent)
 }
 
 nixl_capi_status_t
-nixl_capi_destroy_agent(nixl_capi_agent_t agent)
-{
-  if (!agent) {
-    return NIXL_CAPI_ERROR_INVALID_PARAM;
-  }
+nixl_capi_create_configured_agent(const char *name,
+                                  const nixl_capi_agent_config_t *cfg,
+                                  nixl_capi_agent_t *agent) {
+    if (!name || !cfg || !agent) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
 
-  try {
-    delete agent->inner;
-    delete agent;
-    return NIXL_CAPI_SUCCESS;
-  }
-  catch (...) {
-    return NIXL_CAPI_ERROR_BACKEND;
-  }
+    try {
+        nixlAgentConfig nixl_config;
+        nixl_config.useProgThread = cfg->enable_prog_thread;
+        nixl_config.useListenThread = cfg->enable_listen_thread;
+        nixl_config.listenPort = static_cast<uint16_t>(cfg->listen_port);
+        nixl_config.syncMode = nixl_capi_thread_sync_to_nixl(cfg->thread_sync);
+        nixl_config.pthrDelay = cfg->pthr_delay_us;
+        nixl_config.lthrDelay = cfg->lthr_delay_us;
+        nixl_config.captureTelemetry = cfg->capture_telemetry;
+
+        auto agent_handle = new nixl_capi_agent_s;
+        agent_handle->inner = new nixlAgent(name, nixl_config);
+        *agent = agent_handle;
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_destroy_agent(nixl_capi_agent_t agent) {
+    if (!agent) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        delete agent->inner;
+        delete agent;
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
 }
 
 nixl_capi_status_t
@@ -138,7 +187,7 @@ nixl_capi_get_local_md(nixl_capi_agent_t agent, void** data, size_t* len)
     nixl_blob_t blob;
     nixl_status_t ret = agent->inner->getLocalMD(blob);
     if (ret != NIXL_SUCCESS) {
-      return NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
 
     // Allocate memory for the blob data
@@ -173,7 +222,7 @@ nixl_capi_get_local_partial_md(nixl_capi_agent_t agent,
         nixl_opt_args_t *args = opt_args ? &opt_args->args : nullptr;
         nixl_status_t ret = agent->inner->getLocalPartialMD(*descs->dlist, blob, args);
         if (ret != NIXL_SUCCESS) {
-            return NIXL_CAPI_ERROR_BACKEND;
+            return nixl_capi_status_from_nixl_status(ret);
         }
         // Allocate memory for the blob data
         *data = malloc(blob.size());
@@ -182,7 +231,8 @@ nixl_capi_get_local_partial_md(nixl_capi_agent_t agent,
         }
         // Copy the data
         memcpy(*data, blob.data(), blob.size());
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        *len = blob.size();
+        return nixl_capi_status_from_nixl_status(ret);
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
@@ -205,7 +255,7 @@ nixl_capi_load_remote_md(nixl_capi_agent_t agent, const void* data, size_t len, 
     // Load the metadata
     nixl_status_t ret = agent->inner->loadRemoteMD(blob, name);
     if (ret != NIXL_SUCCESS) {
-      return NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
 
     // Allocate and copy the agent name
@@ -231,7 +281,7 @@ nixl_capi_invalidate_remote_md(nixl_capi_agent_t agent, const char* remote_agent
 
   try {
     nixl_status_t ret = agent->inner->invalidateRemoteMD(std::string(remote_agent));
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -248,7 +298,7 @@ nixl_capi_send_local_md(nixl_capi_agent_t agent, nixl_capi_opt_args_t opt_args)
   try {
     nixl_opt_args_t* args = opt_args ? &opt_args->args : nullptr;
     nixl_status_t ret = agent->inner->sendLocalMD(args);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -265,7 +315,7 @@ nixl_capi_send_local_partial_md(nixl_capi_agent_t agent,
     try {
         nixl_opt_args_t *args = opt_args ? &opt_args->args : nullptr;
         nixl_status_t ret = agent->inner->sendLocalPartialMD(*descs->dlist, args);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
@@ -282,7 +332,7 @@ nixl_capi_fetch_remote_md(nixl_capi_agent_t agent, const char* remote_name, nixl
   try {
     nixl_opt_args_t* args = opt_args ? &opt_args->args : nullptr;
     nixl_status_t ret = agent->inner->fetchRemoteMD(std::string(remote_name), args);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -299,7 +349,7 @@ nixl_capi_invalidate_local_md(nixl_capi_agent_t agent, nixl_capi_opt_args_t opt_
   try {
     nixl_opt_args_t* args = opt_args ? &opt_args->args : nullptr;
     nixl_status_t ret = agent->inner->invalidateLocalMD(args);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -318,10 +368,10 @@ nixl_capi_check_remote_md(nixl_capi_agent_t agent, const char* remote_name, nixl
     if (!descs) {
         nixl_xfer_dlist_t empty_list(DRAM_SEG);
         nixl_status_t ret = agent->inner->checkRemoteMD(remote_name, empty_list);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     } else {
         nixl_status_t ret = agent->inner->checkRemoteMD(remote_name, *descs->dlist);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
   }
   catch (...) {
@@ -555,6 +605,25 @@ nixl_capi_opt_args_add_backend(nixl_capi_opt_args_t args, nixl_capi_backend_t ba
   }
 }
 
+static nixl_capi_status_t
+nixl_capi_blob_to_buffer(const nixl_blob_t &blob, void **data, size_t *len) {
+    if (blob.empty()) {
+        *data = nullptr;
+        *len = 0;
+        return NIXL_CAPI_SUCCESS;
+    }
+
+    void *buf = malloc(blob.size());
+    if (!buf) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+
+    memcpy(buf, blob.data(), blob.size());
+    *data = buf;
+    *len = blob.size();
+    return NIXL_CAPI_SUCCESS;
+}
+
 nixl_capi_status_t
 nixl_capi_opt_args_set_notif_msg(nixl_capi_opt_args_t args, const void* data, size_t len)
 {
@@ -564,6 +633,9 @@ nixl_capi_opt_args_set_notif_msg(nixl_capi_opt_args_t args, const void* data, si
 
   try {
     args->args.notifMsg.assign((const char*)data, len);
+    if (args->args.hasNotif || args->args.notif.has_value()) {
+        args->args.notif = args->args.notifMsg;
+    }
     return NIXL_CAPI_SUCCESS;
   }
   catch (...) {
@@ -579,26 +651,100 @@ nixl_capi_opt_args_get_notif_msg(nixl_capi_opt_args_t args, void** data, size_t*
   }
 
   try {
-    size_t msg_size = args->args.notifMsg.size();
-    if (msg_size == 0) {
-      *data = nullptr;
-      *len = 0;
-      return NIXL_CAPI_SUCCESS;
-    }
-
-    void* msg_data = malloc(msg_size);
-    if (!msg_data) {
-      return NIXL_CAPI_ERROR_BACKEND;
-    }
-
-    memcpy(msg_data, args->args.notifMsg.data(), msg_size);
-    *data = msg_data;
-    *len = msg_size;
-    return NIXL_CAPI_SUCCESS;
+      const nixl_blob_t &msg =
+          args->args.notif.has_value() ? args->args.notif.value() : args->args.notifMsg;
+      return nixl_capi_blob_to_buffer(msg, data, len);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
   }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_set_custom_param(nixl_capi_opt_args_t args, const void *data, size_t len) {
+    if (!args || (!data && len > 0)) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        args->args.customParam.assign((const char *)data, len);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_get_custom_param(nixl_capi_opt_args_t args, void **data, size_t *len) {
+    if (!args || !data || !len) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        return nixl_capi_blob_to_buffer(args->args.customParam, data, len);
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_set_trace_context(nixl_capi_opt_args_t args, const void *data, size_t len) {
+    if (!args || (!data && len > 0)) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        args->args.trace.context.assign((const char *)data, len);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_get_trace_context(nixl_capi_opt_args_t args, void **data, size_t *len) {
+    if (!args || !data || !len) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        return nixl_capi_blob_to_buffer(args->args.trace.context, data, len);
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_set_trace_baggage(nixl_capi_opt_args_t args, const void *data, size_t len) {
+    if (!args || (!data && len > 0)) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        args->args.trace.baggage.assign((const char *)data, len);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_opt_args_get_trace_baggage(nixl_capi_opt_args_t args, void **data, size_t *len) {
+    if (!args || !data || !len) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        return nixl_capi_blob_to_buffer(args->args.trace.baggage, data, len);
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
 }
 
 nixl_capi_status_t
@@ -610,6 +756,11 @@ nixl_capi_opt_args_set_has_notif(nixl_capi_opt_args_t args, bool has_notif)
 
   try {
     args->args.hasNotif = has_notif;
+    if (has_notif) {
+        args->args.notif = args->args.notifMsg;
+    } else {
+        args->args.notif.reset();
+    }
     return NIXL_CAPI_SUCCESS;
   }
   catch (...) {
@@ -625,8 +776,8 @@ nixl_capi_opt_args_get_has_notif(nixl_capi_opt_args_t args, bool* has_notif)
   }
 
   try {
-    *has_notif = args->args.hasNotif;
-    return NIXL_CAPI_SUCCESS;
+      *has_notif = args->args.notif.has_value() || args->args.hasNotif;
+      return NIXL_CAPI_SUCCESS;
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -688,6 +839,37 @@ nixl_capi_opt_args_set_port(nixl_capi_opt_args_t args, uint16_t port) {
 
     args->args.port = port;
     return NIXL_CAPI_SUCCESS;
+}
+
+nixl_capi_status_t
+nixl_capi_create_params(nixl_capi_params_t *params) {
+    if (!params) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        auto param_list = new nixl_capi_params_s;
+        *params = param_list;
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_params_add(nixl_capi_params_t params, const char *key, const char *value) {
+    if (!params || !key || !value) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        params->params[key] = value;
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
 }
 
 nixl_capi_status_t
@@ -1161,12 +1343,6 @@ nixl_capi_reg_dlist_desc_count(nixl_capi_reg_dlist_t dlist, size_t* count)
 }
 
 nixl_capi_status_t
-nixl_capi_reg_dlist_len(nixl_capi_reg_dlist_t dlist, size_t* len)
-{
-  return nixl_capi_reg_dlist_desc_count(dlist, len);
-}
-
-nixl_capi_status_t
 nixl_capi_reg_dlist_is_empty(nixl_capi_reg_dlist_t dlist, bool* is_empty)
 {
   if (!dlist || !is_empty) {
@@ -1276,7 +1452,7 @@ nixl_capi_register_mem(nixl_capi_agent_t agent, nixl_capi_reg_dlist_t dlist, nix
     printf("** Registered memory\n");
 #endif
     nixl_status_t ret = agent->inner->registerMem(*dlist->dlist, opt_args ? &opt_args->args : nullptr);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1297,7 +1473,7 @@ nixl_capi_deregister_mem(nixl_capi_agent_t agent, nixl_capi_reg_dlist_t dlist, n
     printf("** Deregistered memory\n");
 #endif
     nixl_status_t ret = agent->inner->deregisterMem(*dlist->dlist, opt_args ? &opt_args->args : nullptr);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1314,7 +1490,7 @@ nixl_capi_status_t nixl_capi_agent_make_connection(
   try {
     nixl_status_t ret = agent->inner->makeConnection(std::string(remote_agent),
                                                     opt_args ? &opt_args->args : nullptr);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1332,12 +1508,16 @@ nixl_capi_prep_xfer_dlist(nixl_capi_agent_t agent,
     }
 
     try {
-        *dlist_handle = new nixl_capi_xfer_dlist_handle_s;
+        auto handle = std::make_unique<nixl_capi_xfer_dlist_handle_s>();
         nixl_status_t ret = agent->inner->prepXferDlist(std::string(agent_name),
                                                         *descs->dlist,
-                                                        (*dlist_handle)->handle,
+                                                        handle->handle,
                                                         opt_args ? &opt_args->args : nullptr);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        if (ret != NIXL_SUCCESS) {
+            return nixl_capi_status_from_nixl_status(ret);
+        }
+        *dlist_handle = handle.release();
+        return NIXL_CAPI_SUCCESS;
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
@@ -1353,7 +1533,8 @@ nixl_capi_release_xfer_dlist_handle(nixl_capi_agent_t agent,
 
     try {
         nixl_status_t ret = agent->inner->releasedDlistH(dlist_handle->handle);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        delete dlist_handle;
+        return nixl_capi_status_from_nixl_status(ret);
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
@@ -1371,24 +1552,25 @@ nixl_capi_make_xfer_req(nixl_capi_agent_t agent,
                         size_t remote_indices_count,
                         nixl_capi_xfer_req_t *req_hndl,
                         nixl_capi_opt_args_t opt_args) {
-    if (!agent || !local_descs || !remote_descs || !req_hndl) {
+    if (!agent || !local_descs || !local_descs->handle || !remote_descs || !remote_descs->handle ||
+        !req_hndl) {
         return NIXL_CAPI_ERROR_INVALID_PARAM;
     }
 
     try {
         auto req = new nixl_capi_xfer_req_s;
-        nixl_status_t ret = agent->inner->makeXferReq(
-            static_cast<nixl_xfer_op_t>(operation),
-            local_descs->handle,
-            std::vector<int>(local_indices, local_indices + local_indices_count),
-            remote_descs->handle,
-            std::vector<int>(remote_indices, remote_indices + remote_indices_count),
-            req->req,
-            opt_args ? &opt_args->args : nullptr);
+        nixl_status_t ret =
+            agent->inner->makeXferReq(static_cast<nixl_xfer_op_t>(operation),
+                                      *local_descs->handle,
+                                      std::span(local_indices, local_indices_count),
+                                      *remote_descs->handle,
+                                      std::span(remote_indices, remote_indices_count),
+                                      req->req,
+                                      opt_args ? &opt_args->args : nullptr);
 
         if (ret != NIXL_SUCCESS) {
             delete req;
-            return NIXL_CAPI_ERROR_BACKEND;
+            return nixl_capi_status_from_nixl_status(ret);
         }
 
         *req_hndl = req;
@@ -1445,7 +1627,7 @@ nixl_capi_estimate_xfer_cost(
     *duration_us = duration_us_ref.count();
     *err_margin_us = err_margin_us_ref.count();
     *method = static_cast<nixl_capi_cost_t>(method_ref);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1462,7 +1644,7 @@ nixl_capi_post_xfer_req(nixl_capi_agent_t agent, nixl_capi_xfer_req_t req_hndl, 
   try {
     nixl_status_t ret = agent->inner->postXferReq(req_hndl->req, opt_args ? &opt_args->args : nullptr);
 
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : ret == NIXL_IN_PROG ? NIXL_CAPI_IN_PROG : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1478,7 +1660,7 @@ nixl_capi_get_xfer_status(nixl_capi_agent_t agent, nixl_capi_xfer_req_t req_hndl
 
   try {
     nixl_status_t ret = agent->inner->getXferStatus(req_hndl->req);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : ret == NIXL_IN_PROG ? NIXL_CAPI_IN_PROG : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1497,10 +1679,10 @@ nixl_capi_query_xfer_backend(nixl_capi_agent_t agent,
         nixl_status_t ret = agent->inner->queryXferBackend(req_hndl->req, backend_handle->backend);
         if (ret != NIXL_SUCCESS) {
             delete backend_handle;
-            return NIXL_CAPI_ERROR_BACKEND;
+            return nixl_capi_status_from_nixl_status(ret);
         }
         *backend = backend_handle;
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
@@ -1528,6 +1710,21 @@ nixl_capi_destroy_xfer_req(nixl_capi_xfer_req_t req)
 }
 
 nixl_capi_status_t
+nixl_capi_cancel_xfer_req(nixl_capi_agent_t agent, nixl_capi_xfer_req_t req) {
+    if (!agent || !req || !req->req) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        agent->inner->cancelXferReq(*req->req);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
 nixl_capi_release_xfer_req(nixl_capi_agent_t agent, nixl_capi_xfer_req_t req)
 {
   if (!agent || !req || !req->req) {
@@ -1539,7 +1736,7 @@ nixl_capi_release_xfer_req(nixl_capi_agent_t agent, nixl_capi_xfer_req_t req)
     if (ret == NIXL_SUCCESS) {
       req->req = nullptr;  // Prevent double-free in destroy
     }
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1556,7 +1753,7 @@ nixl_capi_get_notifs(nixl_capi_agent_t agent, nixl_capi_notif_map_t notif_map, n
   try {
     nixl_status_t ret = agent->inner->getNotifs(notif_map->notif_map, opt_args ? &opt_args->args : nullptr);
     if (ret != NIXL_SUCCESS) {
-      return NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
     return NIXL_CAPI_SUCCESS;
   }
@@ -1581,7 +1778,7 @@ nixl_capi_gen_notif(nixl_capi_agent_t agent, const char* remote_agent,
     // Call the C++ function with the correct signature
     nixl_status_t ret = agent->inner->genNotif(std::string(remote_agent), msg,
                                               opt_args ? &opt_args->args : nullptr);
-    return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+    return nixl_capi_status_from_nixl_status(ret);
   }
   catch (...) {
     return NIXL_CAPI_ERROR_BACKEND;
@@ -1817,11 +2014,221 @@ nixl_capi_query_mem(nixl_capi_agent_t agent,
     try {
         nixl_opt_args_t *args = opt_args ? &opt_args->args : nullptr;
         nixl_status_t ret = agent->inner->queryMem(*descs->dlist, resp->responses, args);
-        return ret == NIXL_SUCCESS ? NIXL_CAPI_SUCCESS : NIXL_CAPI_ERROR_BACKEND;
+        return nixl_capi_status_from_nixl_status(ret);
     }
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
     }
 }
 
-}  // extern "C"
+// Memory view functions
+nixl_capi_status_t
+nixl_capi_prep_mem_view_local(nixl_capi_agent_t agent,
+                              nixl_capi_xfer_dlist_t descs,
+                              nixl_capi_mem_view_t *mvh,
+                              nixl_capi_opt_args_t opt_args) {
+    if (!agent || !descs || !mvh) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        nixl_opt_args_t *args = opt_args ? &opt_args->args : nullptr;
+        nixlMemViewH view = nullptr;
+        nixl_status_t ret = agent->inner->prepMemView(*descs->dlist, view, args);
+        if (ret != NIXL_SUCCESS) {
+            return nixl_capi_status_from_nixl_status(ret);
+        }
+        *mvh = static_cast<nixl_capi_mem_view_t>(view);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_prep_mem_view_remote(nixl_capi_agent_t agent,
+                               nixl_capi_remote_dlist_t descs,
+                               nixl_capi_mem_view_t *mvh,
+                               nixl_capi_opt_args_t opt_args) {
+    if (!agent || !descs || !mvh) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        nixl_opt_args_t *args = opt_args ? &opt_args->args : nullptr;
+        nixlMemViewH view = nullptr;
+        nixl_status_t ret = agent->inner->prepMemView(*descs->dlist, view, args);
+        if (ret != NIXL_SUCCESS) {
+            return nixl_capi_status_from_nixl_status(ret);
+        }
+        *mvh = static_cast<nixl_capi_mem_view_t>(view);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_create_remote_dlist(nixl_capi_mem_type_t mem_type, nixl_capi_remote_dlist_t *dlist) {
+    if (!dlist) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        auto d = std::make_unique<nixl_capi_remote_dlist_s>();
+        auto inner = std::make_unique<nixl_remote_dlist_t>(static_cast<nixl_mem_t>(mem_type));
+        d->dlist = inner.release();
+        *dlist = d.release();
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_destroy_remote_dlist(nixl_capi_remote_dlist_t dlist) {
+    if (!dlist) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        delete dlist->dlist;
+        delete dlist;
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_remote_dlist_add_desc(nixl_capi_remote_dlist_t dlist,
+                                uintptr_t addr,
+                                size_t len,
+                                uint64_t dev_id,
+                                const char *remote_agent) {
+    if (!dlist) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        dlist->dlist->addDesc(
+            nixlRemoteDesc(addr, len, dev_id, remote_agent ? remote_agent : nixl_null_agent));
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_release_mem_view(nixl_capi_agent_t agent, nixl_capi_mem_view_t mvh) {
+    if (!agent || !mvh) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        agent->inner->releaseMemView(static_cast<nixlMemViewH>(mvh));
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+static nixl_capi_status_t
+nixl_capi_status_from_nixl_status(nixl_status_t status) {
+    switch (status) {
+    case NIXL_SUCCESS:
+        return NIXL_CAPI_SUCCESS;
+    case NIXL_IN_PROG:
+        return NIXL_CAPI_IN_PROG;
+    case NIXL_ERR_NO_TELEMETRY:
+        return NIXL_CAPI_ERROR_NO_TELEMETRY;
+    case NIXL_ERR_INVALID_PARAM:
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    case NIXL_ERR_NOT_FOUND:
+        return NIXL_CAPI_ERROR_NOT_FOUND;
+    case NIXL_ERR_NOT_POSTED:
+    case NIXL_ERR_BACKEND:
+    case NIXL_ERR_MISMATCH:
+    case NIXL_ERR_NOT_ALLOWED:
+    case NIXL_ERR_REPOST_ACTIVE:
+    case NIXL_ERR_UNKNOWN:
+    case NIXL_ERR_NOT_SUPPORTED:
+    case NIXL_ERR_REMOTE_DISCONNECT:
+    case NIXL_ERR_CANCELED:
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+    return NIXL_CAPI_ERROR_BACKEND;
+}
+
+nixl_capi_status_t
+nixl_capi_get_xfer_telemetry(nixl_capi_agent_t agent,
+                             nixl_capi_xfer_req_t req_hndl,
+                             nixl_capi_xfer_telemetry_t telemetry) {
+    if (!agent || !req_hndl || !telemetry) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        nixl_xfer_telem_t cpp_telemetry;
+        nixl_status_t ret = agent->inner->getXferTelemetry(req_hndl->req, cpp_telemetry);
+        if (ret == NIXL_SUCCESS) {
+            // Convert C++ telemetry structure to C structure
+            // Convert steady_clock time_point to microseconds since steady_clock epoch
+            auto steady_epoch = std::chrono::steady_clock::time_point{};
+            auto start_duration = cpp_telemetry.startTime - steady_epoch;
+            telemetry->start_time_us =
+                std::chrono::duration_cast<std::chrono::microseconds>(start_duration).count();
+            telemetry->post_duration_us = cpp_telemetry.postDuration.count();
+            telemetry->xfer_duration_us = cpp_telemetry.xferDuration.count();
+            telemetry->total_bytes = cpp_telemetry.totalBytes;
+            telemetry->desc_count = cpp_telemetry.descCount;
+            return NIXL_CAPI_SUCCESS;
+        }
+
+        return nixl_capi_status_from_nixl_status(ret);
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+nixl_capi_status_t
+nixl_capi_get_xfer_trace_info(nixl_capi_agent_t agent,
+                              nixl_capi_xfer_req_t req_hndl,
+                              nixl_capi_xfer_trace_info_t info) {
+    if (!agent || !req_hndl || !info) {
+        return NIXL_CAPI_ERROR_INVALID_PARAM;
+    }
+
+    try {
+        nixl_xfer_trace_info_t cpp_info;
+        const nixl_status_t ret = agent->inner->getXferTraceInfo(req_hndl->req, cpp_info);
+        if (ret != NIXL_SUCCESS) {
+            return nixl_capi_status_from_nixl_status(ret);
+        }
+        if (cpp_info.traceparent.size() >= sizeof(info->traceparent)) {
+            return NIXL_CAPI_ERROR_BACKEND;
+        }
+        info->request_id = cpp_info.requestId;
+        info->execution = cpp_info.execution;
+        std::memcpy(
+            info->traceparent, cpp_info.traceparent.c_str(), cpp_info.traceparent.size() + 1);
+        return NIXL_CAPI_SUCCESS;
+    }
+    catch (...) {
+        return NIXL_CAPI_ERROR_BACKEND;
+    }
+}
+
+bool
+nixl_capi_is_stub() {
+    return false;
+}
+
+} // extern "C"

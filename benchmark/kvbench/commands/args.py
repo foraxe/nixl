@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -51,7 +51,10 @@ def cli_args(func):
         "--destination",
         default="memory",
         type=str,
-        help="Destination of the nixl descriptors [file, memory, gpu] (default: memory)",
+        help=(
+            "Destination of the nixl descriptors [file, memory, gpu] (default: memory). "
+            "GDS and GDS_MT reads use memory (DRAM) or gpu (VRAM)."
+        ),
     )(func)
     return func
 
@@ -72,7 +75,7 @@ def nixl_bench_args(func):
     func = click.option(
         "--backend",
         type=str,
-        help="Communication backend [UCX, UCX_MO, GDS, GDS_MT, POSIX, GPUNETIO, Mooncake, HF3FS, OBJ] (default: UCX)",
+        help="Communication backend [UCX, GDS, GDS_MT, POSIX, GPUNETIO, MOONCAKE, LIBFABRIC, HF3FS, OBJ] (default: UCX)",
     )(func)
     func = click.option(
         "--worker_type",
@@ -107,6 +110,11 @@ def nixl_bench_args(func):
     )(func)
     func = click.option(
         "--total_buffer_size", type=int, help="Total buffer size (default: 8GiB)"
+    )(func)
+    func = click.option(
+        "--recreate_xfer",
+        is_flag=True,
+        help="Recreate xfer for every iteration (default: false for all backends, true for GUSLI)",
     )(func)
     func = click.option(
         "--start_block_size", type=int, help="Starting block size (default: 4KiB)"
@@ -170,7 +178,7 @@ def nixl_bench_args(func):
     func = click.option(
         "--posix_api_type",
         type=str,
-        help="API type for POSIX operations [AIO, URING] (only used with POSIX backend",
+        help="API type for POSIX operations [AIO, URING, POSIXAIO] (only used with POSIX backend",
     )(func)
     func = click.option(
         "--enable_vmm",
@@ -213,6 +221,11 @@ def nixl_bench_args(func):
         "--gpunetio_device_list",
         type=str,
         help="Comma-separated GPU CUDA device id to use for communication (only used with GPUNETIO backend)",
+    )(func)
+    func = click.option(
+        "--gpunetio_oob_list",
+        type=str,
+        help="OOB network interface name for control path (only used with GPUNETIO backend)",
     )(func)
     func = click.option(
         "--hf3fs_iopool_size",
@@ -263,6 +276,11 @@ def nixl_bench_args(func):
         "--obj_req_checksum",
         type=str,
         help="Required checksum type for S3 backend [supported, required] (only used with OBJ backend)",
+    )(func)
+    func = click.option(
+        "--obj_ca_bundle",
+        type=str,
+        help="Path to CA bundle for S3 backend (only used with OBJ backend)",
     )(func)
     return func
 

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,133 +14,159 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef __AGENT_DATA_H_
-#define __AGENT_DATA_H_
+#ifndef NIXL_SRC_CORE_AGENT_DATA_H
+#define NIXL_SRC_CORE_AGENT_DATA_H
 
-#include "common/str_tools.h"
+#include "backend_ids.h"
 #include "mem_section.h"
+#include "nixl_md_manager.h"
+#include "nixl_metadata_context.h"
+#include "notif_dispatcher.h"
 #include "telemetry.h"
-#include "stream/metadata_stream.h"
+#include "tracing/api/backend_trace_sinks.h"
 #include "sync.h"
 
-
-#if HAVE_ETCD
-#include <etcd/SyncClient.hpp>
-
-namespace etcd {
-class SyncClient;
-}
-
-#define NIXL_ETCD_NAMESPACE_DEFAULT "/nixl/agents/"
-#endif // HAVE_ETCD
+#include <atomic>
+#include <functional>
+#include <memory>
 
 using backend_list_t = std::vector<nixlBackendEngine*>;
 
-//Internal typedef to define metadata communication request types
-//To be extended with ETCD operations
-enum nixl_comm_t {
-    SOCK_SEND,
-    SOCK_FETCH,
-    SOCK_INVAL,
-    SOCK_MAX,
-#if HAVE_ETCD
-    ETCD_SEND,
-    ETCD_FETCH,
-    ETCD_INVAL
-#endif // HAVE_ETCD
-};
-
-//Command to be sent to listener thread from NIXL API
-// 1) Command type
-// 2) IP Address
-// 3) Port
-// 4) Metadata to send (for sendLocalMD calls)
-using nixl_comm_req_t = std::tuple<nixl_comm_t, std::string, int, nixl_blob_t>;
-
-using nixl_socket_peer_t = std::pair<std::string, int>;
-
-class nixlAgentData {
+// Implements nixlMetadataContext, which is the whole surface a metadata backend
+// sees of the agent: serialization, cache load and invalidation, nothing else.
+// Preserve the grandfathered 8-space class layout below.
+// clang-format off
+class nixlAgentData final : public nixlMetadataContext {
     private:
-        std::string     name;
-        nixlAgentConfig config;
+        const std::string name_;
+        const nixlAgentConfig config_;
+        // Agent-owned metadata manager; always built (single metadata path).
+        // It owns the pluggable backends, which own their own transport state
+        // (sockets/listener for P2P, client for ETCD) and their own threads.
+        // Declared before `lock` because whether any backend runs a thread is
+        // what decides the effective sync mode.
+        nixlMDManager md_;
         nixlLock        lock;
-        bool telemetryEnabled = false;
+        std::atomic<bool> efaWarningChecked = false;
 
         // some handle that can be used to instantiate an object from the lib
         std::map<std::string, void*> backendLibs;
 
+        // Notification callback registry. Declared before backendEngines_, so it outlives
+        // the backends that use it as their notifSink.
+        nixlNotifDispatcher notifDispatcher_;
+
         // Bookkeeping from backend type and memory type to backend engine
         backend_list_t                         notifEngines;
-        backend_map_t                          backendEngines;
         std::array<backend_list_t, FILE_SEG+1> memToBackend;
 
-        // Bookkeping for local connection metadata and user handles per backend
-        std::unordered_map<nixl_backend_t, nixlBackendH*> backendHandles;
-        std::unordered_map<nixl_backend_t, nixl_blob_t>   connMD;
+        // Bookkeeping from memory view handles to backend engines
+        std::unordered_map<nixlMemViewH, nixlBackendEngine &> mvhToEngine;
 
-        // Bookkeeping from GPU request handles to backend engines
-        std::unordered_map<nixlGpuXferReqH, nixlBackendEngine *> gpuReqToEngine;
+        std::unordered_map<std::string, std::unordered_map<nixl_backend_t, nixl_blob_t>>
+            remoteBackends_;
 
-        // Local section, and Remote sections and their available common backends
-        nixlLocalSection*                                        memorySection;
-
-        std::unordered_map<std::string,
-                           std::unordered_map<nixl_backend_t, nixl_blob_t>,
-                           std::hash<std::string>, strEqual>     remoteBackends;
-        std::unordered_map<std::string, nixlRemoteSection*,
-                           std::hash<std::string>, strEqual>     remoteSections;
-
-        // State/methods for listener thread
-        nixlMDStreamListener               *listener;
-        std::map<nixl_socket_peer_t, int>  remoteSockets;
-        std::thread                        commThread;
-        std::vector<nixl_comm_req_t>       commQueue;
-        std::mutex                         commLock;
-        bool                               commThreadStop;
-        bool                               useEtcd;
+        // The order of the following data members is crucial for destruction.
         std::unique_ptr<nixlTelemetry> telemetry_;
-        void commWorker(nixlAgent* myAgent);
-        void enqueueCommWork(nixl_comm_req_t request);
-        void getCommWork(std::vector<nixl_comm_req_t> &req_list);
+        // Composite tracer (fans out to every enabled backend); null when no
+        // backend is active.
+        const nixl::trace::TracerPtr tracer_;
+        nixl::trace::BackendTraceSinks backendTraceSinks_;
+        // Bookkeeping for local connection metadata and user handles per backend
+        std::unordered_map<nixl_backend_t, std::unique_ptr<nixlBackendH>> backendHandles_;
+        nixlBackendIds backendIds_;
+        std::unordered_map<nixl_backend_t, nixl_blob_t> connMd_;
+        backend_map_t backendEngines_;
+        // Owning shared_ptr per registration generation; weak refs in handles expire on
+        // invalidation or re-registration.
+        std::unordered_map<std::string, std::shared_ptr<nixlRemoteSection>> remoteSections_;
+        nixlLocalSection localSection_;
+
+        // nixlMetadataContext impl; private as before (backends call via the interface).
+        [[nodiscard]] nixl_status_t
+        getLocalMD(nixl_blob_t &blob) override;
+        [[nodiscard]] nixl_status_t
+        getLocalPartialMD(const nixl_reg_dlist_t &descs,
+                          nixl_blob_t &blob,
+                          const nixl_opt_args_t *extra_params) override;
+        [[nodiscard]] const std::string &
+        agentName() const noexcept override {
+            return name_;
+        }
+        [[nodiscard]] nixl_status_t
+        loadRemoteMD(const nixl_blob_t &blob, std::string &out_name) override;
+        nixl_status_t
+        invalidateRemoteMD(const std::string &remote_name) override;
+
+        nixl_status_t
+        invalidateRemoteMDLocked(const std::string &remote_name);
+
         nixl_status_t
         loadConnInfo(const std::string &remote_name,
                      const nixl_backend_t &backend,
                      const nixl_blob_t &conn_info);
         nixl_status_t
         loadRemoteSections(const std::string &remote_name, nixlSerDes &sd);
+        [[nodiscard]] backend_mask_t
+        getBackends(const nixl_opt_args_t *opt_args,
+                    const nixlMemSection &section,
+                    nixl_mem_t mem_type) const;
+        [[nodiscard]] nixl_status_t
+        selectBackendAndPopulateDescs(const nixl_opt_args_t *extra_params,
+                                      const nixl_xfer_dlist_t &local_descs,
+                                      const nixl_xfer_dlist_t &remote_descs,
+                                      const nixlRemoteSection &remote_section,
+                                      nixlBackendEngine *&engine,
+                                      nixl_meta_dlist_t &initiator_descs,
+                                      nixl_meta_dlist_t &target_descs) const;
+        void
+        warnAboutEfaHardwareMismatch();
+        [[nodiscard]] nixl::trace::Tracer *
+        tracer() const noexcept {
+            return tracer_.get();
+        }
+
+        template<class dlist_t>
         nixl_status_t
-        invalidateRemoteData(const std::string &remote_name);
+        prepXferDlist(const std::string &agent_name,
+                      const dlist_t &descs,
+                      nixlDlistH *&dlist_hndl,
+                      const nixl_opt_args_t *extra_params);
 
     public:
-        nixlAgentData(const std::string &name, const nixlAgentConfig &cfg);
+        nixlAgentData(const std::string &name, const nixlAgentConfig &config);
+
+        // Stops and joins the metadata backends' worker threads before any
+        // member is destroyed, so no backend work can touch the caches
+        // (remoteSections_, backendEngines_) torn down after this body runs.
         ~nixlAgentData();
 
-        inline void
+        void
         addErrorTelemetry(nixl_status_t err_status) {
-            if (telemetry_) telemetry_->updateErrorCount(err_status);
+            if (telemetry_) {
+                telemetry_->updateErrorCount(err_status);
+            }
         }
 
     friend class nixlAgent;
 };
 
+// clang-format on
+
 class nixlBackendEngine;
+
 // This class hides away the nixlBackendEngine from user of the Agent API
 class nixlBackendH {
-    private:
-        nixlBackendEngine* engine;
+public:
+    explicit nixlBackendH(nixlBackendEngine *engine) noexcept : engine_(engine) {}
 
-        nixlBackendH(nixlBackendEngine* &engine) { this->engine = engine; }
-        ~nixlBackendH () {}
+    [[nodiscard]] nixlBackendEngine *
+    getEngine() const noexcept {
+        return engine_;
+    }
 
-    public:
-        nixl_backend_t getType () const { return engine->getType(); }
-
-        bool supportsRemote () const { return engine->supportsRemote(); }
-        bool supportsLocal  () const { return engine->supportsLocal (); }
-        bool supportsNotif  () const { return engine->supportsNotif (); }
-
-    friend class nixlAgentData;
-    friend class nixlAgent;
+private:
+    nixlBackendEngine *const engine_;
 };
 
 #endif

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -22,8 +22,7 @@
 #include <nixl_descriptors.h>
 #include <nixl_params.h>
 #include <nixl.h>
-#include <cassert>
-#include "stream/metadata_stream.h"
+#include "test_utils.h"
 #include "serdes/serdes.h"
 #include <mutex>
 #include <vector>
@@ -83,11 +82,14 @@ static void targetThread(nixlAgent &agent, nixl_opt_args_t *extra_params, int th
 
     /** Only send desc list */
     nixlSerDes serdes;
-    assert(dram_for_ucx.trim().serialize(&serdes) == NIXL_SUCCESS);
+    nixl_status_t st = dram_for_ucx.trim().serialize(&serdes);
+    nixl_exit_on_failure(st, "Failed to serialize registry dlist");
 
     std::cout << "Thread " << thread_id << " Wait for initiator and then send xfer descs\n";
     std::string message = serdes.exportStr();
-    while (agent.genNotif(initiator, message, extra_params) != NIXL_SUCCESS);
+    while (agent.genNotif(initiator, message, extra_params) != NIXL_SUCCESS) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
     std::cout << "Thread " << thread_id << " End Control Path metadata exchanges\n";
 
     std::cout << "Thread " << thread_id << " Start Data Path Exchanges\n";
@@ -102,8 +104,7 @@ static void targetThread(nixlAgent &agent, nixl_opt_args_t *extra_params, int th
                 return x == MEM_VAL;
             });
         });
-        if (!rc)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!rc) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     if (!rc)
         std::cerr << "Thread " << thread_id << " UCX Transfer failed, buffers are different\n";
@@ -118,6 +119,7 @@ static void targetThread(nixlAgent &agent, nixl_opt_args_t *extra_params, int th
 static void initiatorThread(nixlAgent &agent, nixl_opt_args_t *extra_params,
                           const std::string &target_ip, int target_port, int thread_id,
                           SharedNotificationState &shared_state) {
+    nixl_status_t st;
     nixl_reg_dlist_t dram_for_ucx(DRAM_SEG);
     auto addrs = initMem(agent, dram_for_ucx, extra_params, MEM_VAL);
 
@@ -128,9 +130,11 @@ static void initiatorThread(nixlAgent &agent, nixl_opt_args_t *extra_params,
     md_extra_params.ipAddr = target_ip;
     md_extra_params.port = target_port;
 
-    agent.fetchRemoteMD(target, &md_extra_params);
+    st = agent.fetchRemoteMD(target, &md_extra_params);
+    nixl_exit_on_failure(st, "Failed to fetch remote MD");
 
-    agent.sendLocalMD(&md_extra_params);
+    st = agent.sendLocalMD(&md_extra_params);
+    nixl_exit_on_failure(st, "Failed to send local MD");
 
     // Wait for notifications and populate shared state
     while (true) {
@@ -143,7 +147,7 @@ static void initiatorThread(nixlAgent &agent, nixl_opt_args_t *extra_params,
 
         nixl_notifs_t notifs;
         nixl_status_t ret = agent.getNotifs(notifs, extra_params);
-        assert(ret >= 0);
+        nixl_exit_on_failure(ret, "Failed to get notifs");
 
         if (notifs.size() > 0) {
             std::lock_guard<std::mutex> lock(shared_state.mtx);
@@ -193,8 +197,9 @@ static void initiatorThread(nixlAgent &agent, nixl_opt_args_t *extra_params,
 
     while (ret != NIXL_SUCCESS) {
         ret = agent.getXferStatus(treq);
-        assert(ret >= 0);
+        nixl_exit_on_failure((ret >= NIXL_SUCCESS), "Failed to get transfer status");
     }
+
     std::cout << "Thread " << thread_id << " Completed Sending Data using UCX backend\n";
     agent.releaseXferReq(treq);
     agent.invalidateLocalMD(&md_extra_params);
@@ -204,7 +209,11 @@ static void initiatorThread(nixlAgent &agent, nixl_opt_args_t *extra_params,
 }
 
 static void runTarget(const std::string &ip, int port, nixl_thread_sync_t sync_mode) {
-    nixlAgentConfig cfg(true, true, port, sync_mode, 1, 0, 100000, false);
+    nixlAgentConfig cfg;
+    cfg.useProgThread = true;
+    cfg.useListenThread = true;
+    cfg.listenPort = port;
+    cfg.syncMode = sync_mode;
 
     std::cout << "Starting Agent for target\n";
     nixlAgent agent(target, cfg);
@@ -227,7 +236,13 @@ static void runTarget(const std::string &ip, int port, nixl_thread_sync_t sync_m
 }
 
 static void runInitiator(const std::string &target_ip, int target_port, nixl_thread_sync_t sync_mode) {
-    nixlAgentConfig cfg(true, true, 0, sync_mode, 1, 0, 100000, false);
+    nixlAgentConfig cfg;
+    cfg.useProgThread = true;
+    cfg.useListenThread = true;
+    // The initiator only sends/fetches metadata to the target; let the OS pick a free port
+    // instead of falling back to the fixed default (8888), which may be taken on shared nodes.
+    cfg.listenPort = 0;
+    cfg.syncMode = sync_mode;
 
     std::cout << "Starting Agent for initiator\n";
     nixlAgent agent(initiator, cfg);
@@ -267,10 +282,10 @@ int main(int argc, char *argv[]) {
 
     std::transform(role.begin(), role.end(), role.begin(), ::tolower);
 
-    if (!role.compare(initiator) && !role.compare(target)) {
-            std::cerr << "Invalid role. Use 'initiator' or 'target'."
-                      << "Currently "<< role <<std::endl;
-            return 1;
+    if (role != initiator && role != target) {
+        std::cerr << "Invalid role. Use 'initiator' or 'target'."
+                  << "Currently " << role << std::endl;
+        return 1;
     }
 
     auto sync_mode = nixl_thread_sync_t::NIXL_THREAD_SYNC_RW;

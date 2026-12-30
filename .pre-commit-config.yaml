@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2024-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,7 +17,6 @@ repos:
     rev: v1.14.1
     hooks:
       - id: mypy
-        args: [--ignore-missing-imports]
         additional_dependencies: [types-PyYAML, types-tabulate]
         files: \.py$
 
@@ -28,7 +27,7 @@ repos:
         args: ["--profile", "black", "--filter-files"]
 
   - repo: https://github.com/psf/black
-    rev: 23.1.0
+    rev: 24.10.0
     hooks:
       - id: black
         types_or: [python, cython]
@@ -62,3 +61,19 @@ repos:
       - id: mixed-line-ending
       - id: requirements-txt-fixer
       - id: trailing-whitespace
+        exclude: \.(patch|diff)$
+
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.35.1
+    hooks:
+      - id: yamllint
+        files: ^\.ci/path-filters\.yaml$
+        args: ["-d", "{extends: default, rules: {document-start: disable, line-length: {max: 120}}}"]
+
+  - repo: local
+    hooks:
+      - id: check-path-filters
+        name: check-path-filters
+        entry: python .ci/scripts/check_path_filters.py
+        language: python
+        additional_dependencies: [pyyaml==6.0.2]

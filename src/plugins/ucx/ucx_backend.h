@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,31 +18,41 @@
 #define NIXL_SRC_PLUGINS_UCX_UCX_BACKEND_H
 
 #include <vector>
+#include <span>
+#include <cstdint>
 #include <cstring>
-#include <iostream>
-#include <thread>
-#include <mutex>
 #include <memory>
-#include <condition_variable>
 #include <atomic>
 #include <chrono>
 #include <poll.h>
 #include <optional>
+#include <utility>
 
-#include "nixl.h"
 #include "backend/backend_engine.h"
-#include "common/str_tools.h"
+#include "tracing/api/phase_sink.h"
 
-// Local includes
-#include "common/nixl_time.h"
-#include "ucx/rkey.h"
-#include "ucx/ucx_utils.h"
+#include "mem_list.h"
+#include "rkey.h"
+#include "ucx_utils.h"
+#include "memory_policy.h"
 
-enum ucx_cb_op_t { NOTIF_STR };
+namespace nixl::ucx {
+struct notifMessage {
+    std::string agent;
+    std::string msg;
+};
+
+[[nodiscard]] std::string
+serializeNotif(const std::string &agent,
+               const std::string &msg,
+               const nixlBackendPostTrace &trace = {});
+
+[[nodiscard]] notifMessage
+deserializeNotif(const std::string &buffer, nixlBackendTraceSink *sink);
+} // namespace nixl::ucx
 
 class nixlUcxConnection : public nixlBackendConnMD {
     private:
-        std::string remoteAgent;
         std::vector<std::unique_ptr<nixlUcxEp>> eps;
 
     public:
@@ -69,61 +79,40 @@ class nixlUcxPrivateMetadata : public nixlBackendMD {
             return rkeyStr;
         }
 
+        [[nodiscard]] const nixlUcxMem &
+        getMem() const noexcept {
+            return mem;
+        }
+
     friend class nixlUcxEngine;
 };
 
 // A public metadata has to implement put, and only has the remote metadata
 class nixlUcxPublicMetadata : public nixlBackendMD {
 public:
-    nixlUcxPublicMetadata() : nixlBackendMD(false) {}
+    nixlUcxPublicMetadata() = delete;
+    nixlUcxPublicMetadata(const ucx_connection_ptr_t &conn, std::vector<nixl::ucx::rkey> &&rkeys);
 
     [[nodiscard]] const nixl::ucx::rkey &
-    getRkey(size_t id) const {
-        return *rkeys_[id];
+    getRkey(const size_t id) const {
+        return rkeys_[id];
     }
 
-    void
-    addRkey(const nixlUcxEp &ep, const void *rkey_buffer) {
-        rkeys_.emplace_back(std::make_unique<nixl::ucx::rkey>(ep, rkey_buffer));
-    }
-
-    ucx_connection_ptr_t conn;
+    const ucx_connection_ptr_t conn;
 
 private:
-    std::vector<std::unique_ptr<nixl::ucx::rkey>> rkeys_;
+    const std::vector<nixl::ucx::rkey> rkeys_;
 };
-
-// Forward declaration of CUDA context
-// It is only visible in ucx_backend.cpp to ensure that
-// HAVE_CUDA works properly
-// Once we will introduce static config (i.e. config.h) that
-// will be part of NIXL installation - we can have
-// HAVE_CUDA in h-files
-class nixlUcxCudaCtx;
-class nixlUcxCudaDevicePrimaryCtx;
-using nixlUcxCudaDevicePrimaryCtxPtr = std::shared_ptr<nixlUcxCudaDevicePrimaryCtx>;
 
 class nixlUcxEngine : public nixlBackendEngine {
 public:
+    // nullopt keeps stock UCX. A value requires that UCX memory type and enables the
+    // strict descriptor checks. The caller passes the ucs_memory_type_t directly.
     static std::unique_ptr<nixlUcxEngine>
-    create(const nixlBackendInitParams &init_params);
+    create(const nixlBackendInitParams &init_params,
+           std::optional<ucs_memory_type_t> required_device_type = std::nullopt);
 
     ~nixlUcxEngine();
-
-    bool
-    supportsRemote() const override {
-        return true;
-    }
-
-    bool
-    supportsLocal() const override {
-        return true;
-    }
-
-    bool
-    supportsNotif() const override {
-        return true;
-    }
 
     nixl_mem_list_t
     getSupportedMems() const override;
@@ -167,6 +156,15 @@ public:
              nixlBackendReqH *&handle,
              const nixl_opt_b_args_t *opt_args = nullptr) const override;
 
+#ifdef HAVE_UCX_SGL_API
+    [[nodiscard]] nixlXferPrepResult
+    prepXfer(nixl_xfer_op_t operation,
+             const nixlXferDescs &descs,
+             const std::string &remote_agent,
+             nixlBackendReqH *&handle,
+             const nixl_opt_b_args_t *opt_args = nullptr) const override;
+#endif
+
     nixl_status_t
     estimateXferCost(const nixl_xfer_op_t &operation,
                      const nixl_meta_dlist_t &local,
@@ -191,57 +189,72 @@ public:
     nixl_status_t
     releaseReqH(nixlBackendReqH *handle) const override;
 
-    nixl_status_t
-    createGpuXferReq(const nixlBackendReqH &handle, nixlGpuXferReqH &gpu_req_hndl) const override;
+    unsigned
+    progress();
 
     void
-    releaseGpuXferReq(nixlGpuXferReqH gpu_req_hndl) const override;
-
-    nixl_status_t
-    getGpuSignalSize(size_t &signal_size) const override;
-
-    nixl_status_t
-    prepGpuSignal(const nixlBackendMD &meta, void *signal) const override;
-
-    int
-    progress();
+    progressLoop();
 
     nixl_status_t
     getNotifs(notif_list_t &notif_list) override;
     nixl_status_t
     genNotif(const std::string &remote_agent, const std::string &msg) const override;
 
-    // public function for UCX worker to mark connections as connected
     nixl_status_t
-    checkConn(const std::string &remote_agent);
+    prepMemView(const nixl_remote_meta_dlist_t &,
+                nixlMemViewH &,
+                const nixl_opt_b_args_t * = nullptr) const override;
+
+    nixl_status_t
+    prepMemView(const nixl_meta_dlist_t &,
+                nixlMemViewH &,
+                const nixl_opt_b_args_t * = nullptr) const override;
+
+    void releaseMemView(nixlMemViewH) const override;
 
 protected:
-    const std::vector<std::unique_ptr<nixlUcxWorker>> &
-    getWorkers() const {
-        return uws;
-    }
+    using worker_span_t = std::span<const std::unique_ptr<nixlUcxWorker>>;
 
-    const std::unique_ptr<nixlUcxWorker> &
-    getWorker(size_t worker_id) const {
-        return uws[worker_id];
-    }
-
-    size_t
-    getWorkerId() const;
-
-    virtual size_t
-    getSharedWorkersSize() const {
-        return uws.size();
-    }
-
+    template<typename workerType, typename... argTypes>
     void
-    getNotifsImpl(notif_list_t &notif_list);
+    addWorker(argTypes &&...args) {
+        workers_.emplace_back(std::make_unique<workerType>(
+            *uc, errHandlingMode_, workers_.size(), std::forward<argTypes>(args)...));
+    }
 
-    virtual int
-    vramApplyCtx();
+    [[nodiscard]] worker_span_t
+    getSharedWorkers() const {
+        return {workers_.data(), numSharedWorkers_};
+    }
+
+    [[nodiscard]] worker_span_t
+    getDedicatedWorkers() const {
+        return {workers_.data() + numSharedWorkers_, workers_.size() - numSharedWorkers_};
+    }
+
+    [[nodiscard]] const std::unique_ptr<nixlUcxWorker> &
+    getSharedWorker(size_t worker_id) const {
+        if (worker_id >= numSharedWorkers_) [[unlikely]] {
+            throw std::out_of_range("Worker ID out of range");
+        }
+        return workers_[worker_id];
+    }
+
+    [[nodiscard]] size_t
+    getSharedWorkerId(const nixl_opt_b_args_t *opt_args = nullptr) const noexcept;
+
+    [[nodiscard]] size_t
+    getSharedWorkersSize() const {
+        return numSharedWorkers_;
+    }
+
+    [[nodiscard]] bool
+    isSglEnabled() const noexcept {
+        return sglEnabled_;
+    }
 
     virtual void
-    appendNotif(std::string remote_name, std::string msg);
+    appendNotif(std::string &&remote_name, std::string &&msg);
 
     virtual nixl_status_t
     sendXferRange(const nixl_xfer_op_t &operation,
@@ -252,15 +265,21 @@ protected:
                   size_t start_idx,
                   size_t end_idx) const;
 
-    nixlUcxEngine(const nixlBackendInitParams &init_params);
+    nixlUcxEngine(const nixlBackendInitParams &init_params,
+                  size_t num_dedicated_workers = 0,
+                  nixl_backend_capability_t extra_capabilities = nixl_backend_capability_t::NONE,
+                  std::optional<ucs_memory_type_t> required_device_type = std::nullopt);
+
+    notif_list_t notifList_;
 
 private:
-    void
-    vramInitCtx();
-    void
-    vramFiniCtx();
-    int
-    vramUpdateCtx(void *address, uint64_t dev_id, bool &restart_reqd);
+    /** Shared by the local and remote prepMemView overloads; kind names which. */
+    template<typename DlistT>
+    nixl_status_t
+    prepMemViewImpl(const DlistT &dlist,
+                    nixlMemViewH &mvh,
+                    const nixl_opt_b_args_t *opt_args,
+                    const char *kind) const;
 
     // Memory management helpers
     nixl_status_t
@@ -275,112 +294,51 @@ private:
               size_t length,
               const ucp_am_recv_param_t *param);
 
+    [[nodiscard]] std::string
+    buildNotif(const std::string &msg, const nixlBackendPostTrace &trace = {}) const;
+
     nixl_status_t
     notifSendPriv(const std::string &remote_agent,
                   const std::string &msg,
-                  nixlUcxReq &req,
-                  const std::unique_ptr<nixlUcxEp> &ep) const;
+                  const nixlUcxEp &ep) const;
 
     ucx_connection_ptr_t
     getConnection(const std::string &remote_agent) const;
 
+#ifdef HAVE_UCX_SGL_API
+    nixl_status_t
+    prepXferSgl(const nixl_meta_dlist_t &local,
+                const nixl_meta_dlist_t &remote,
+                nixlBackendReqH *handle) const;
+
+    nixl_status_t
+    sendXferSgl(nixl_xfer_op_t operation,
+                nixlBackendReqH *handle,
+                size_t offset,
+                size_t count) const;
+#endif
+
+    /**
+     * Get the worker ID from the optional arguments.
+     * Returns std::nullopt if the 'worker_id' option extraction fails.
+     */
+    [[nodiscard]] std::optional<size_t>
+    getWorkerIdFromOptArgs(const nixl_opt_b_args_t &opt_args) const noexcept;
+
     /* UCX data */
+    const std::optional<ucs_memory_type_t> requiredDeviceType_;
     std::unique_ptr<nixlUcxContext> uc;
-    std::vector<std::unique_ptr<nixlUcxWorker>> uws;
+    std::vector<std::unique_ptr<nixlUcxWorker>> workers_;
+    size_t numSharedWorkers_;
+    const ucp_err_handling_mode_t errHandlingMode_;
     std::string workerAddr;
     mutable std::atomic<size_t> sharedWorkerIndex_;
-
-    /* CUDA data*/
-    std::unique_ptr<nixlUcxCudaCtx> cudaCtx; // Context matching specific device
-    bool cuda_addr_wa;
-    mutable std::optional<size_t> gpuSignalSize_;
-
-    // Context to use when current context is missing
-    nixlUcxCudaDevicePrimaryCtxPtr m_cudaPrimaryCtx;
-
-    /* Notifications */
-    notif_list_t notifMainList;
+    const bool sglEnabled_;
+    const bool deviceApiEnabled_;
+    nixlBackendTraceSink *const traceSink_;
 
     // Map of agent name to saved nixlUcxConnection info
-    std::unordered_map<std::string, ucx_connection_ptr_t, std::hash<std::string>, strEqual>
-        remoteConnMap;
-};
-
-class nixlUcxThread;
-
-/**
- * Represents an engine with a single progress thread for all shared workers
- */
-class nixlUcxThreadEngine : public nixlUcxEngine {
-public:
-    nixlUcxThreadEngine(const nixlBackendInitParams &init_params);
-    ~nixlUcxThreadEngine();
-
-    nixl_status_t
-    getNotifs(notif_list_t &notif_list) override;
-
-protected:
-    int
-    vramApplyCtx() override;
-
-    void
-    appendNotif(std::string remote_name, std::string msg) override;
-
-private:
-    std::unique_ptr<nixlUcxThread> thread_;
-    std::mutex notifMtx_;
-    notif_list_t notifPthr_;
-};
-
-namespace asio {
-class io_context;
-}
-
-class nixlUcxThreadPoolEngine : public nixlUcxEngine {
-public:
-    nixlUcxThreadPoolEngine(const nixlBackendInitParams &init_params);
-    ~nixlUcxThreadPoolEngine();
-
-    nixl_status_t
-    prepXfer(const nixl_xfer_op_t &operation,
-             const nixl_meta_dlist_t &local,
-             const nixl_meta_dlist_t &remote,
-             const std::string &remote_agent,
-             nixlBackendReqH *&handle,
-             const nixl_opt_b_args_t *opt_args = nullptr) const override;
-
-    size_t
-    getSharedWorkersSize() const override {
-        return numSharedWorkers_;
-    }
-
-    nixl_status_t
-    getNotifs(notif_list_t &notif_list) override;
-
-protected:
-    int
-    vramApplyCtx() override;
-
-    void
-    appendNotif(std::string remote_name, std::string msg) override;
-
-    nixl_status_t
-    sendXferRange(const nixl_xfer_op_t &operation,
-                  const nixl_meta_dlist_t &local,
-                  const nixl_meta_dlist_t &remote,
-                  const std::string &remote_agent,
-                  nixlBackendReqH *handle,
-                  size_t start_idx,
-                  size_t end_idx) const override;
-
-private:
-    std::unique_ptr<asio::io_context> io_;
-    std::unique_ptr<nixlUcxThread> sharedThread_;
-    std::vector<std::unique_ptr<nixlUcxThread>> dedicatedThreads_;
-    size_t numSharedWorkers_;
-    std::mutex notifMutex_;
-    notif_list_t notifThread_;
-    size_t splitBatchSize_;
+    std::unordered_map<std::string, ucx_connection_ptr_t> remoteConnMap;
 };
 
 #endif

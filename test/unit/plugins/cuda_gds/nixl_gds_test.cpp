@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <string>
 #include <algorithm>
 #include <cassert>
@@ -30,13 +32,21 @@
 #include "nixl_params.h"
 #include "nixl.h"
 #include "common/nixl_time.h"
+#include "path_mode_common.h"
 
 // Default values
 #define DEFAULT_NUM_TRANSFERS 250
 #define DEFAULT_TRANSFER_SIZE (10 * 1024 * 1024)  // 10MB
 #define DEFAULT_ITERATIONS 1  // Default number of iterations
+#define DEFAULT_NUM_GPUS 1
 #define TEST_PHRASE "NIXL Storage Test Pattern 2025"
 #define TEST_PHRASE_LEN (sizeof(TEST_PHRASE) - 1)  // -1 to exclude null terminator
+
+#ifdef DEFAULT_GDS_MT
+#define DEFAULT_GDS_BACKEND "GDS_MT"
+#else
+#define DEFAULT_GDS_BACKEND "GDS"
+#endif
 
 // Get system page size
 static size_t PAGE_SIZE = sysconf(_SC_PAGESIZE);
@@ -44,43 +54,87 @@ static size_t PAGE_SIZE = sysconf(_SC_PAGESIZE);
 // Progress bar configuration
 #define PROGRESS_WIDTH 50
 
-// Helper function to parse size strings like "1K", "2M", "3G"
-size_t parse_size(const char* size_str) {
-    char* end;
-    size_t size = strtoull(size_str, &end, 10);
-    if (end == size_str) {
-        return 0;  // Invalid number
-    }
+// Parse a positive integer option into out, optionally with a K, M or G suffix
+// (1K, 2M, 3G). Prints an error and exits when the value is malformed, zero, or
+// too large for out, including after the suffix multiplication.
+template<typename T>
+static void
+parsePositive(const char *str, const char *name, T &out, bool allow_suffix = false) {
+    constexpr auto max = static_cast<unsigned long long>(std::numeric_limits<T>::max());
+    char *end;
+    errno = 0;
+    unsigned long long value = strtoull(str, &end, 10);
+    bool valid = strchr(str, '-') == nullptr && end != str && value > 0;
+    bool fits = errno != ERANGE;
 
-    if (*end) {
+    if (valid && *end != '\0') {
+        unsigned long long mult = 0;
         switch (toupper(*end)) {
-            case 'K': size *= 1024; break;
-            case 'M': size *= 1024 * 1024; break;
-            case 'G': size *= 1024 * 1024 * 1024; break;
-            default: return 0;  // Invalid suffix
+        case 'K':
+            mult = 1ULL << 10;
+            break;
+        case 'M':
+            mult = 1ULL << 20;
+            break;
+        case 'G':
+            mult = 1ULL << 30;
+            break;
+        }
+        valid = allow_suffix && mult != 0 && end[1] == '\0';
+        if (valid && fits) {
+            fits = value <= max / mult;
+            if (fits) {
+                value *= mult;
+            }
         }
     }
-    return size;
+    if (fits && value > max) {
+        fits = false;
+    }
+
+    if (!valid) {
+        std::cerr << "Error: " << name << " must be a positive integer"
+                  << (allow_suffix ? " with an optional K, M or G suffix" : "") << ", got '" << str
+                  << "'\n";
+        exit(1);
+    }
+    if (!fits) {
+        std::cerr << "Error: " << name << " must be at most " << max << ", got '" << str << "'\n";
+        exit(1);
+    }
+    out = static_cast<T>(value);
 }
 
 void print_usage(const char* program_name) {
-    std::cerr << "Usage: " << program_name << " [options] <directory_path>\n"
-              << "Options:\n"
-              << "  -d, --dram              Use DRAM for memory operations\n"
-              << "  -v, --vram              Use VRAM for memory operations (default)\n"
-              << "  -n, --num-transfers N   Number of transfers to perform (default: " << DEFAULT_NUM_TRANSFERS << ")\n"
-              << "  -s, --size SIZE         Size of each transfer (default: " << DEFAULT_TRANSFER_SIZE << " bytes)\n"
-              << "                          Can use K, M, or G suffix (e.g., 1K, 2M, 3G)\n"
-              << "  -r, --no-read           Skip read test\n"
-              << "  -w, --no-write          Skip write test\n"
-              << "  -p, --pool-size SIZE    Size of batch pool (default: 8, range: 1-32)\n"
-              << "  -b, --batch-limit SIZE  Maximum requests per batch  (default: 128, Max allowed: 1-128)\n"
-              << "  -m, --max-req-size SIZE Maximum size per request (default: 16M, Max allowed: 16M)\n"
-              << "  -t, --iterations N      Number of iterations for each transfer (default: " << DEFAULT_ITERATIONS << ")\n"
-              << "  -D, --direct            Use O_DIRECT for file operations (bypass page cache)\n"
-              << "  -h, --help              Show this help message\n"
-              << "\nExample:\n"
-              << "  " << program_name << " -d -n 100 -s 2M -p 16 -b 256 -m 32M -t 5 -D /path/to/dir\n";
+    std::cerr
+        << "Usage: " << program_name << " [options] <directory_path>\n"
+        << "Options:\n"
+        << "  -d, --dram              Use DRAM for memory operations\n"
+        << "  -v, --vram              Use VRAM for memory operations (default)\n"
+        << "  -n, --num-transfers N   Number of transfers to perform (default: "
+        << DEFAULT_NUM_TRANSFERS << ")\n"
+        << "  -s, --size SIZE         Size of each transfer (default: " << DEFAULT_TRANSFER_SIZE
+        << " bytes)\n"
+        << "                          Can use K, M, or G suffix (e.g., 1K, 2M, 3G)\n"
+        << "  -B, --backend NAME      Backend name: GDS or GDS_MT (default: " << DEFAULT_GDS_BACKEND
+        << ")\n"
+        << "  -M, --gds-mode MODE     GDS engine: batch or mt (default: batch)\n"
+        << "  -p, --pool-size SIZE    Size of batch pool (default: 8, range: 1-32)\n"
+        << "  -b, --batch-limit SIZE  Maximum requests per batch  (default: 128, Max allowed: "
+           "1-128)\n"
+        << "  -m, --max-req-size SIZE Maximum size per request (default: 16M, Max allowed: 16M)\n"
+        << "  -G, --num-gpus N        Number of GPUs to use (default: " << DEFAULT_NUM_GPUS << ")\n"
+        << "  -N, --num-threads N     Number of threads in mt mode (default: auto)\n"
+        << "  -t, --iterations N      Number of iterations for each transfer (default: "
+        << DEFAULT_ITERATIONS << ")\n"
+        << "  -D, --direct            Use O_DIRECT for file operations (bypass page cache)\n"
+        << "  -P, --no-path-mode-smoke Skip the path-mode smoke (enabled by default)\n"
+        << "  -S, --path-mode-only    Run only the path-mode smoke\n"
+        << "  -F, --no-failure-checks Skip the poll failure recovery check (batch mode only,\n"
+        << "                          enabled by default)\n"
+        << "  -h, --help              Show this help message\n"
+        << "\nExample:\n"
+        << "  " << program_name << " -d -n 100 -s 2M -p 16 -b 128 -m 16M -t 5 -D /path/to/dir\n";
 }
 
 void printProgress(float progress) {
@@ -110,13 +164,6 @@ std::string generate_timestamped_filename(const std::string& base_name) {
     std::strftime(timestamp, sizeof(timestamp),
                   "%Y%m%d%H%M%S", std::localtime(&t));
     return base_name + std::string(timestamp);
-}
-
-void validateBuffer(void* expected, void* actual, size_t size, const char* operation) {
-    if (memcmp(expected, actual, size) != 0) {
-        std::cerr << "Data validation failed for " << operation << std::endl;
-        exit(-1);
-    }
 }
 
 // Helper function to fill buffer with repeating pattern
@@ -154,33 +201,14 @@ cudaError_t clear_gpu_buffer(void* gpu_buffer, size_t size) {
     return cudaMemset(gpu_buffer, 0, size);
 }
 
-// Helper function to validate GPU buffer
-bool validate_gpu_buffer(void* gpu_buffer, size_t size) {
-    char* host_buffer = (char*)malloc(size);
-    char* expected_buffer = (char*)malloc(size);
-    if (!host_buffer || !expected_buffer) {
-        free(host_buffer);
-        free(expected_buffer);
+// Helper function to validate a GPU buffer against the expected pattern,
+// staging it through a caller-provided host buffer
+bool
+validate_gpu_buffer(void *gpu_buffer, size_t size, char *host_buffer, const char *expected_buffer) {
+    if (cudaMemcpy(host_buffer, gpu_buffer, size, cudaMemcpyDeviceToHost) != cudaSuccess) {
         return false;
     }
-
-    // Copy GPU data to host
-    cudaError_t err = cudaMemcpy(host_buffer, gpu_buffer, size, cudaMemcpyDeviceToHost);
-    if (err != cudaSuccess) {
-        free(host_buffer);
-        free(expected_buffer);
-        return false;
-    }
-
-    // Create expected pattern
-    fill_test_pattern(expected_buffer, size);
-
-    // Compare
-    bool match = (memcmp(host_buffer, expected_buffer, size) == 0);
-
-    free(host_buffer);
-    free(expected_buffer);
-    return match;
+    return memcmp(host_buffer, expected_buffer, size) == 0;
 }
 
 // Helper function to format duration
@@ -193,6 +221,149 @@ std::string format_duration(nixlTime::us_t us) {
     std::stringstream ss;
     ss << std::fixed << std::setprecision(3) << seconds << " sec";
     return ss.str();
+}
+
+static int
+runPathModeSmoke(const std::string &backend_name,
+                 const std::string &gds_mode,
+                 const nixl_b_params_t &params) {
+    const std::string variant = backend_name == "GDS_MT" ? "gds_mt_compat" : "gds_" + gds_mode;
+    const std::string agent_name = variant + "_path_mode_smoke";
+    const std::string file_path = "/tmp/nixl_" + variant + "_path_mode_smoke.bin";
+    return nixl_test::runPathModeSmoke(
+        agent_name.c_str(), backend_name.c_str(), file_path.c_str(), 4096, params);
+}
+
+// Run one transfer with a backend test hook set, on a pool of one, and check
+// what the recovery path must guarantee: the request reaches a terminal
+// status, releases, and the single pool slot serves the next transfer.
+static int
+runRecoveryCase(const char *name,
+                const char *hook,
+                const std::string &dir,
+                bool use_direct,
+                bool use_dram) {
+    const size_t size = 512 * 1024;
+    const std::string path = dir + "/nixl_gds_" + name + ".bin";
+    int rc = 1;
+
+    std::cout << "\n============================================================" << std::endl;
+    std::cout << name << std::endl;
+    std::cout << "============================================================" << std::endl;
+
+    nixlAgentConfig cfg(false);
+    nixlAgent agent(name, cfg);
+    nixl_b_params_t params;
+    params["batch_pool_size"] = "1";
+    params[hook] = "1";
+    nixlBackendH *gds = nullptr;
+    if (agent.createBackend("GDS", params, gds) != NIXL_SUCCESS || !gds) {
+        std::cerr << "createBackend failed" << std::endl;
+        return 1;
+    }
+
+    unlink(path.c_str());
+    int fd = open(path.c_str(), O_RDWR | O_CREAT | (use_direct ? O_DIRECT : 0), 0644);
+    if (fd < 0 || ftruncate(fd, size) != 0) {
+        std::cerr << "cannot create " << path << ": " << strerror(errno) << std::endl;
+        return 1;
+    }
+
+    void *gpu = nullptr;
+    if (use_dram ? posix_memalign(&gpu, PAGE_SIZE, size) != 0 :
+                   cudaMalloc(&gpu, size) != cudaSuccess) {
+        std::cerr << "buffer allocation failed" << std::endl;
+        close(fd);
+        return 1;
+    }
+    if (use_dram) {
+        memset(gpu, 0x5a, size);
+    } else {
+        cudaMemset(gpu, 0x5a, size);
+    }
+
+    nixl_reg_dlist_t vram_reg(use_dram ? DRAM_SEG : VRAM_SEG), file_reg(FILE_SEG);
+    vram_reg.addDesc(nixlBlobDesc((uintptr_t)gpu, size, 0));
+    file_reg.addDesc(nixlBlobDesc(0, size, fd));
+    if (agent.registerMem(vram_reg) != NIXL_SUCCESS ||
+        agent.registerMem(file_reg) != NIXL_SUCCESS) {
+        std::cerr << "registerMem failed" << std::endl;
+        goto out;
+    }
+
+    {
+        nixl_xfer_dlist_t vram = vram_reg.trim(), file = file_reg.trim();
+
+        // 1. the hooked transfer must still reach a terminal status
+        nixlXferReqH *req = nullptr;
+        if (agent.createXferReq(NIXL_READ, vram, file, name, req) != NIXL_SUCCESS) {
+            std::cerr << "createXferReq failed" << std::endl;
+            goto out_dereg;
+        }
+        nixl_status_t st = agent.postXferReq(req);
+        int polls = 0;
+        while (st == NIXL_IN_PROG && polls < 100000) {
+            st = agent.getXferStatus(req);
+            polls++;
+        }
+        if (st == NIXL_IN_PROG) {
+            std::cerr << "FAIL: request stayed NIXL_IN_PROG after " << polls << " polls"
+                      << std::endl;
+            goto out_dereg;
+        }
+        if (st >= 0) {
+            std::cerr << "FAIL: request reported " << st << ", expected an error" << std::endl;
+            goto out_dereg;
+        }
+        std::cout << "terminal status " << st << " after " << polls << " polls" << std::endl;
+
+        // 2. the request must release
+        if (agent.releaseXferReq(req) != NIXL_SUCCESS) {
+            std::cerr << "FAIL: releaseXferReq refused a finished request" << std::endl;
+            goto out_dereg;
+        }
+        std::cout << "release ok" << std::endl;
+
+        // 3. the pool has one batch, so this only works if it came back
+        req = nullptr;
+        if (agent.createXferReq(NIXL_WRITE, vram, file, name, req) != NIXL_SUCCESS) {
+            std::cerr << "FAIL: createXferReq failed after recovery" << std::endl;
+            goto out_dereg;
+        }
+        st = agent.postXferReq(req);
+        polls = 0;
+        while (st == NIXL_IN_PROG && polls < 100000) {
+            st = agent.getXferStatus(req);
+            polls++;
+        }
+        agent.releaseXferReq(req);
+        if (st != NIXL_SUCCESS) {
+            std::cerr << "FAIL: transfer after recovery returned " << st << std::endl;
+            goto out_dereg;
+        }
+        std::cout << "pool reuse ok" << std::endl;
+        rc = 0;
+    }
+
+out_dereg:
+    agent.deregisterMem(file_reg);
+    agent.deregisterMem(vram_reg);
+out:
+    if (use_dram) {
+        free(gpu);
+    } else {
+        cudaFree(gpu);
+    }
+    close(fd);
+    unlink(path.c_str());
+    return rc;
+}
+
+// cuFileBatchIOGetStatus fails on the first batch
+static int
+runPollFailureRecovery(const std::string &dir, bool use_direct, bool use_dram) {
+    return runRecoveryCase(
+        "GDSPollFailure", "test_break_first_batch_poll", dir, use_direct, use_dram);
 }
 
 int main(int argc, char *argv[])
@@ -210,34 +381,45 @@ int main(int argc, char *argv[])
     std::string                 dir_path;
     size_t                      transfer_size = DEFAULT_TRANSFER_SIZE;
     int                         num_transfers = DEFAULT_NUM_TRANSFERS;
-    bool                        skip_read = false;
-    bool                        skip_write = false;
+    std::string backend_name = DEFAULT_GDS_BACKEND;
+    std::string gds_mode = "batch";
+    bool mode_explicit = false;
     unsigned int                pool_size = 8;
     unsigned int                batch_limit = 128;
-    size_t                      max_request_size = 16 * 1024 * 1024;
+    size_t max_request_size = 16 * 1024 * 1024;
+    size_t num_threads = 0;
+    unsigned int num_gpus = DEFAULT_NUM_GPUS;
     nixlTime::us_t              total_time(0);
     double                      total_data_gb = 0;
     bool                        use_direct = false;
-    unsigned int                iterations = DEFAULT_ITERATIONS;
+    unsigned int iterations = DEFAULT_ITERATIONS;
+    bool run_path_mode_smoke = true;
+    bool path_mode_only = false;
+    bool run_failure_checks = true;
+    int exit_code = 1; // cleared only once the read-back validated
 
     // Parse command line options
-    static struct option long_options[] = {
-        {"dram",            no_argument,       0, 'd'},
-        {"vram",            no_argument,       0, 'v'},
-        {"num-transfers",   required_argument, 0, 'n'},
-        {"size",           required_argument, 0, 's'},
-        {"no-read",        no_argument,       0, 'r'},
-        {"no-write",       no_argument,       0, 'w'},
-        {"pool-size",      required_argument, 0, 'p'},
-        {"batch-limit",    required_argument, 0, 'b'},
-        {"max-req-size",   required_argument, 0, 'm'},
-        {"iterations",     required_argument, 0, 't'},
-        {"direct",         no_argument,       0, 'D'},
-        {"help",           no_argument,       0, 'h'},
-        {0,                0,                 0,  0}
-    };
+    static struct option long_options[] = {{"dram", no_argument, 0, 'd'},
+                                           {"vram", no_argument, 0, 'v'},
+                                           {"num-transfers", required_argument, 0, 'n'},
+                                           {"size", required_argument, 0, 's'},
+                                           {"backend", required_argument, 0, 'B'},
+                                           {"gds-mode", required_argument, 0, 'M'},
+                                           {"pool-size", required_argument, 0, 'p'},
+                                           {"batch-limit", required_argument, 0, 'b'},
+                                           {"max-req-size", required_argument, 0, 'm'},
+                                           {"num-gpus", required_argument, 0, 'G'},
+                                           {"num-threads", required_argument, 0, 'N'},
+                                           {"iterations", required_argument, 0, 't'},
+                                           {"direct", no_argument, 0, 'D'},
+                                           {"no-path-mode-smoke", no_argument, 0, 'P'},
+                                           {"path-mode-only", no_argument, 0, 'S'},
+                                           {"no-failure-checks", no_argument, 0, 'F'},
+                                           {"help", no_argument, 0, 'h'},
+                                           {0, 0, 0, 0}};
 
-    while ((opt = getopt_long(argc, argv, "dvn:s:rwp:b:m:t:Dh", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "dvn:s:B:M:p:b:m:G:N:t:DPSFh", long_options, NULL)) !=
+           -1) {
         switch (opt) {
             case 'd':
                 use_dram = true;
@@ -246,51 +428,63 @@ int main(int argc, char *argv[])
                 use_vram = true;
                 break;
             case 'n':
-                num_transfers = atoi(optarg);
-                if (num_transfers <= 0) {
-                    std::cerr << "Error: Number of transfers must be positive\n";
-                    return 1;
-                }
+                parsePositive(optarg, "Number of transfers", num_transfers);
                 break;
             case 's':
-                transfer_size = parse_size(optarg);
-                if (transfer_size == 0) {
-                    std::cerr << "Error: Invalid transfer size format\n";
+                parsePositive(optarg, "Transfer size", transfer_size, true);
+                break;
+            case 'B':
+                backend_name = optarg;
+                if (backend_name != "GDS" && backend_name != "GDS_MT") {
+                    std::cerr << "Error: Backend must be GDS or GDS_MT\n";
                     return 1;
                 }
                 break;
-            case 'r':
-                skip_read = true;
-                break;
-            case 'w':
-                skip_write = true;
+            case 'M':
+                gds_mode = optarg;
+                mode_explicit = true;
+                if (gds_mode != "batch" && gds_mode != "mt") {
+                    std::cerr << "Error: GDS mode must be batch or mt\n";
+                    return 1;
+                }
                 break;
             case 'p':
-                pool_size = atoi(optarg);
+                parsePositive(optarg, "Batch pool size", pool_size);
                 break;
             case 'b':
-                batch_limit = atoi(optarg);
-                if (batch_limit < 1 || batch_limit > 128) {
+                parsePositive(optarg, "Batch limit", batch_limit);
+                if (batch_limit > 128) {
                     std::cerr << "Error: Batch limit must be between 1 and 128\n";
                     return 1;
                 }
                 break;
             case 'm':
-                max_request_size = parse_size(optarg);
-                if (max_request_size > 16*1024*1024) {
-                    std::cerr << "Error: Max request size cannot be greater than  16M\n";
+                parsePositive(optarg, "Max request size", max_request_size, true);
+                if (max_request_size > 16 * 1024 * 1024) {
+                    std::cerr << "Error: Max request size cannot be greater than 16M\n";
                     return 1;
                 }
                 break;
+            case 'G':
+                parsePositive(optarg, "Number of GPUs", num_gpus);
+                break;
+            case 'N':
+                parsePositive(optarg, "Number of threads", num_threads);
+                break;
             case 't':
-                iterations = atoi(optarg);
-                if (iterations <= 0) {
-                    std::cerr << "Error: Number of iterations must be positive\n";
-                    return 1;
-                }
+                parsePositive(optarg, "Number of iterations", iterations);
                 break;
             case 'D':
                 use_direct = true;
+                break;
+            case 'P':
+                run_path_mode_smoke = false;
+                break;
+            case 'S':
+                path_mode_only = true;
+                break;
+            case 'F':
+                run_failure_checks = false;
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -301,9 +495,32 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (skip_read && skip_write) {
-        std::cerr << "Error: Cannot skip both read and write tests\n";
+    if (backend_name == "GDS_MT" && mode_explicit) {
+        std::cerr << "Error: --gds-mode applies only to the GDS backend\n";
         return 1;
+    }
+
+    nixl_b_params_t params;
+    const bool use_mt_engine = backend_name == "GDS_MT" || gds_mode == "mt";
+    if (backend_name == "GDS") {
+        params["mode"] = gds_mode;
+    }
+    if (use_mt_engine) {
+        params["thread_count"] = std::to_string(num_threads);
+    } else {
+        params["batch_pool_size"] = std::to_string(pool_size);
+        params["batch_limit"] = std::to_string(batch_limit);
+        params["max_request_size"] = std::to_string(max_request_size);
+    }
+
+    if (run_path_mode_smoke) {
+        if (int rc = runPathModeSmoke(backend_name, gds_mode, params); rc != 0) {
+            return rc;
+        }
+        // Meson registers the no-argument invocation as the path-mode smoke test.
+        if (argc == 1 || path_mode_only) {
+            return 0;
+        }
     }
 
     // Check if directory path is provided
@@ -313,6 +530,12 @@ int main(int argc, char *argv[])
         return 1;
     }
     dir_path = argv[optind];
+
+    if (run_failure_checks && !use_mt_engine) {
+        if (int rc = runPollFailureRecovery(dir_path, use_direct, use_dram); rc != 0) {
+            return rc;
+        }
+    }
 
     // If neither is specified, default to VRAM
     if (!use_dram && !use_vram) {
@@ -326,18 +549,19 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // Allocate arrays based on num_transfers
+    // Allocate arrays based on num_transfers; zero them so the cleanup below
+    // only touches handles that were actually created
     if (use_vram) {
-        vram_addr = new void*[num_transfers];
+        vram_addr = new void *[num_transfers]();
     }
     if (use_dram) {
-        dram_addr = new void*[num_transfers];
+        dram_addr = new void *[num_transfers]();
     }
-    fd = new int[num_transfers];
+    fd = new int[num_transfers]();
 
     // Initialize NIXL components
-    nixlAgentConfig             cfg(true);
-    nixl_b_params_t             params;
+    nixlAgentConfig cfg;
+    cfg.useProgThread = true;
     nixlBlobDesc                *vram_buf = use_vram ? new nixlBlobDesc[num_transfers] : NULL;
     nixlBlobDesc                *dram_buf = use_dram ? new nixlBlobDesc[num_transfers] : NULL;
     nixlBlobDesc                *ftrans = new nixlBlobDesc[num_transfers];
@@ -346,9 +570,11 @@ int main(int argc, char *argv[])
     nixl_reg_dlist_t            dram_for_gds(DRAM_SEG);
     nixl_reg_dlist_t            file_for_gds(FILE_SEG);
     std::string                 name;
+    const std::string agent_name = "GDSTester";
 
     std::cout << "\n============================================================" << std::endl;
-    std::cout << "                 NIXL STORAGE TEST STARTING (GDS PLUGIN)                     " << std::endl;
+    std::cout << "                 NIXL STORAGE TEST STARTING (" << backend_name
+              << " PLUGIN)                     " << std::endl;
     std::cout << "============================================================" << std::endl;
     std::cout << "Configuration:" << std::endl;
     std::cout << "- Mode: " << (use_dram ? "DRAM" : "VRAM") << std::endl;
@@ -357,33 +583,29 @@ int main(int argc, char *argv[])
     std::cout << "- Total data: " << std::fixed << std::setprecision(2)
               << ((transfer_size * num_transfers) / (1024.0 * 1024.0 * 1024.0)) << " GB" << std::endl;
     std::cout << "- Directory: " << dir_path << std::endl;
-    std::cout << "- Batch pool size: " << pool_size << std::endl;
-    std::cout << "- Batch limit: " << batch_limit << std::endl;
-    std::cout << "- Max request size: " << max_request_size << " bytes" << std::endl;
+    std::cout << "- Backend: " << backend_name << std::endl;
+    if (backend_name == "GDS") {
+        std::cout << "- GDS mode: " << gds_mode << std::endl;
+    }
+    if (use_mt_engine) {
+        std::cout << "- Number of threads: "
+                  << (num_threads == 0 ? "auto" : std::to_string(num_threads)) << std::endl;
+        std::cout << "- Number of GPUs: " << num_gpus << std::endl;
+    } else {
+        std::cout << "- Batch pool size: " << pool_size << std::endl;
+        std::cout << "- Batch limit: " << batch_limit << std::endl;
+        std::cout << "- Max request size: " << max_request_size << " bytes" << std::endl;
+    }
     std::cout << "- Number of iterations: " << iterations << std::endl;
     std::cout << "- Use O_DIRECT: " << (use_direct ? "Yes" : "No") << std::endl;
-    std::cout << "- Operation: ";
-    if (!skip_read && !skip_write) {
-        std::cout << "Read and Write";
-    } else if (skip_read) {
-        std::cout << "Write Only";
-    } else {  // skip_write
-        std::cout << "Read Only";
-    }
-    std::cout << std::endl;
     std::cout << "============================================================\n" << std::endl;
 
-    nixlAgent agent("GDSTester", cfg);
-
-    // Set GDS backend parameters
-    params["batch_pool_size"] = std::to_string(pool_size);
-    params["batch_limit"] = std::to_string(batch_limit);
-    params["max_request_size"] = std::to_string(max_request_size);
+    nixlAgent agent(agent_name, cfg);
 
     // Create backends
-    ret = agent.createBackend("GDS", params, gds);
+    ret = agent.createBackend(backend_name, params, gds);
     if (ret != NIXL_SUCCESS || gds == NULL) {
-        std::cerr << "Error creating GDS backend: "
+        std::cerr << "Error creating " << backend_name << " backend: "
                   << (ret != NIXL_SUCCESS ? "Failed to create backend" : "Backend handle is NULL")
                   << std::endl;
         goto cleanup;
@@ -393,8 +615,10 @@ int main(int argc, char *argv[])
     std::cout << "PHASE 1: Allocating and initializing buffers" << std::endl;
     std::cout << "============================================================" << std::endl;
     for (i = 0; i < num_transfers; i++) {
+        const int dev_id = i % num_gpus;
         if (use_vram) {
             // Allocate and initialize VRAM buffer
+            cudaSetDevice(dev_id);
             if (cudaMalloc(&vram_addr[i], transfer_size) != cudaSuccess) {
                 std::cerr << "CUDA malloc failed\n";
                 goto cleanup;
@@ -432,7 +656,7 @@ int main(int argc, char *argv[])
         if (use_vram) {
             vram_buf[i].addr   = (uintptr_t)(vram_addr[i]);
             vram_buf[i].len    = transfer_size;
-            vram_buf[i].devId  = 0;
+            vram_buf[i].devId = dev_id;
             vram_for_gds.addDesc(vram_buf[i]);
         }
 
@@ -474,14 +698,10 @@ int main(int argc, char *argv[])
         }
     }
 
-    // Prepare transfer lists
-    nixl_xfer_dlist_t file_for_gds_list = file_for_gds.trim();
-    nixl_xfer_dlist_t src_list = use_dram ? dram_for_gds.trim() : vram_for_gds.trim();
-
     using namespace nixlTime;
 
-    // Perform write test if not skipped
-    if (!skip_write) {
+    // Write test: the read test below validates what this phase wrote
+    {
         std::cout << "\n============================================================" << std::endl;
         std::cout << "PHASE 2: Memory to File Transfer (Write Test)" << std::endl;
         std::cout << "============================================================" << std::endl;
@@ -510,8 +730,7 @@ int main(int argc, char *argv[])
         nixl_xfer_dlist_t file_list = file_reg.trim();
 
         // Create single transfer request for all transfers
-        ret = agent.createXferReq(NIXL_WRITE, src_list, file_list,
-                                "GDSTester", write_req);
+        ret = agent.createXferReq(NIXL_WRITE, src_list, file_list, agent_name, write_req);
         if (ret != NIXL_SUCCESS) {
             std::cerr << "Failed to create write transfer request" << std::endl;
             goto cleanup;
@@ -559,27 +778,26 @@ int main(int argc, char *argv[])
         std::cout << "- Speed: " << gbps << " GB/s" << std::endl;
     }
 
-    // Clear buffers before read if doing both operations
-    if (!skip_read && !skip_write) {
-        std::cout << "\n============================================================" << std::endl;
-        std::cout << "PHASE 3: Clearing buffers for read test" << std::endl;
-        std::cout << "============================================================" << std::endl;
-        for (i = 0; i < num_transfers; i++) {
-            if (use_vram && vram_addr[i]) {
-                if (clear_gpu_buffer(vram_addr[i], transfer_size) != cudaSuccess) {
-                    std::cerr << "Failed to clear VRAM buffer " << i << std::endl;
-                    goto cleanup;
-                }
+    // Clear the buffers so the read test cannot pass on the data written above
+    std::cout << "\n============================================================" << std::endl;
+    std::cout << "PHASE 3: Clearing buffers for read test" << std::endl;
+    std::cout << "============================================================" << std::endl;
+    for (i = 0; i < num_transfers; i++) {
+        if (use_vram && vram_addr[i]) {
+            cudaSetDevice(i % num_gpus);
+            if (clear_gpu_buffer(vram_addr[i], transfer_size) != cudaSuccess) {
+                std::cerr << "Failed to clear VRAM buffer " << i << std::endl;
+                goto cleanup;
             }
-            if (use_dram && dram_addr[i]) {
-                clear_buffer(dram_addr[i], transfer_size);
-            }
-            printProgress(float(i + 1) / num_transfers);
         }
+        if (use_dram && dram_addr[i]) {
+            clear_buffer(dram_addr[i], transfer_size);
+        }
+        printProgress(float(i + 1) / num_transfers);
     }
 
-    // Perform read test if not skipped
-    if (!skip_read) {
+    // Read test
+    {
         std::cout << "\n============================================================" << std::endl;
         std::cout << "PHASE 4: File to Memory Transfer (Read Test)" << std::endl;
         std::cout << "============================================================" << std::endl;
@@ -608,8 +826,7 @@ int main(int argc, char *argv[])
         nixl_xfer_dlist_t file_list = file_reg.trim();
 
         // Create single transfer request for all transfers
-        ret = agent.createXferReq(NIXL_READ, src_list, file_list,
-                                "GDSTester", read_req);
+        ret = agent.createXferReq(NIXL_READ, src_list, file_list, agent_name, read_req);
         if (ret != NIXL_SUCCESS) {
             std::cerr << "Failed to create read transfer request" << std::endl;
             goto cleanup;
@@ -659,30 +876,29 @@ int main(int argc, char *argv[])
         std::cout << "\n============================================================" << std::endl;
         std::cout << "PHASE 5: Validating read data" << std::endl;
         std::cout << "============================================================" << std::endl;
+
+        // One expected pattern and one host staging buffer serve every transfer
+        auto expected_buffer = std::make_unique<char[]>(transfer_size);
+        auto host_buffer = use_vram ? std::make_unique<char[]>(transfer_size) : nullptr;
+        fill_test_pattern(expected_buffer.get(), transfer_size);
+
         for (i = 0; i < num_transfers; i++) {
             if (use_vram) {
-                if (!validate_gpu_buffer(vram_addr[i], transfer_size)) {
+                cudaSetDevice(i % num_gpus);
+                if (!validate_gpu_buffer(
+                        vram_addr[i], transfer_size, host_buffer.get(), expected_buffer.get())) {
                     std::cerr << "VRAM buffer " << i << " validation failed\n";
                     goto cleanup;
                 }
             }
-            if (use_dram) {
-                char* expected_buffer = (char*)malloc(transfer_size);
-                if (!expected_buffer) {
-                    std::cerr << "Failed to allocate validation buffer\n";
-                    goto cleanup;
-                }
-                fill_test_pattern(expected_buffer, transfer_size);
-                if (memcmp(dram_addr[i], expected_buffer, transfer_size) != 0) {
-                    std::cerr << "DRAM buffer " << i << " validation failed\n";
-                    free(expected_buffer);
-                    goto cleanup;
-                }
-                free(expected_buffer);
+            if (use_dram && memcmp(dram_addr[i], expected_buffer.get(), transfer_size) != 0) {
+                std::cerr << "DRAM buffer " << i << " validation failed\n";
+                goto cleanup;
             }
             printProgress(float(i + 1) / num_transfers);
         }
         std::cout << "\nVerification completed successfully!" << std::endl;
+        exit_code = 0;
     }
 
 cleanup:
@@ -715,7 +931,10 @@ cleanup:
     if (use_vram) {
         agent.deregisterMem(vram_for_gds);
         for (i = 0; i < num_transfers; i++) {
-            if (vram_addr[i]) cudaFree(vram_addr[i]);
+            if (vram_addr[i]) {
+                cudaSetDevice(i % num_gpus);
+                cudaFree(vram_addr[i]);
+            }
         }
         delete[] vram_addr;
         delete[] vram_buf;
@@ -739,5 +958,5 @@ cleanup:
     std::cout << "Total time: " << format_duration(total_time) << std::endl;
     std::cout << "Total data: " << std::fixed << std::setprecision(2) << total_data_gb << " GB" << std::endl;
     std::cout << "============================================================" << std::endl;
-    return 0;
+    return exit_code;
 }

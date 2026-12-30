@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <vector>
 #include <string>
+#include <limits>
 #include <algorithm>
 #include "nixl_types.h"
 
@@ -57,7 +58,7 @@ public:
      *
      * @param str   Serialized Descriptor
      */
-    nixlBasicDesc(const nixl_blob_t &str); // deserializer
+    explicit nixlBasicDesc(const nixl_blob_t &str);
     /**
      * @brief Copy constructor for nixlBasicDesc
      *
@@ -81,7 +82,12 @@ public:
      *        Comparison criteria is devID, then addr, then len
      */
     bool
-    operator<(const nixlBasicDesc &desc) const;
+    operator<(const nixlBasicDesc &desc) const noexcept {
+        if (devId != desc.devId) return (devId < desc.devId);
+        if (addr != desc.addr) return (addr < desc.addr);
+        return (len < desc.len);
+    }
+
     /**
      * @brief Operator overloading (==) to compare BasicDesc objects
      *
@@ -100,20 +106,50 @@ public:
      */
     friend bool
     operator!=(const nixlBasicDesc &lhs, const nixlBasicDesc &rhs);
+
     /**
      * @brief Check if current object address range covers the input object's
      *
      * @param query   nixlBasicDesc object
      */
     bool
-    covers(const nixlBasicDesc &query) const;
+    covers(const nixlBasicDesc &query) const noexcept {
+        if (devId != query.devId || addr > query.addr) {
+            return false;
+        }
+
+        constexpr uintptr_t max_addr = std::numeric_limits<uintptr_t>::max();
+        // File-like section lists normalize len=0 to SIZE_MAX to represent an
+        // unbounded registration. Avoid adding that sentinel to a nonzero address.
+        if (len == SIZE_MAX) {
+            return query.len <= max_addr - query.addr;
+        }
+
+        // If this finite range wraps, end is below addr and therefore below
+        // query.addr. The first comparison also keeps the subtraction safe.
+        const uintptr_t end = addr + len;
+        return query.addr <= end && query.len <= end - query.addr;
+    }
+
     /**
      * @brief Check for overlap between BasicDesc objects
      *
      * @param query   nixlBasicDesc Object
      */
     bool
-    overlaps(const nixlBasicDesc &query) const;
+    overlaps(const nixlBasicDesc &query) const noexcept {
+        if (devId != query.devId) {
+            return false;
+        }
+        if (addr < query.addr) {
+            return query.addr - addr < len;
+        }
+        if (query.addr < addr) {
+            return addr - query.addr < query.len;
+        }
+        return len > 0 && query.len > 0;
+    }
+
     /**
      * @brief Serialize descriptor into a blob
      */
@@ -126,6 +162,60 @@ public:
      */
     void
     print(const std::string &suffix) const;
+};
+
+/**
+ * @class nixlStrideDesc
+ * @brief A compressed transfer descriptor describing a run of `count`
+ *        equal-length blocks, with consecutive block starts spaced `stride`
+ *        bytes apart (stride == len means a dense/contiguous run). Lets callers
+ *        express a large, regular access pattern without materializing every
+ *        block as a separate nixlBasicDesc.
+ */
+struct nixlStrideDesc : public nixlBasicDesc {
+    /** @var Byte distance between consecutive block starts (stride == len => dense) */
+    size_t stride = 0;
+    /** @var Number of equal-length blocks in this run */
+    size_t count = 0;
+
+    using nixlBasicDesc::nixlBasicDesc;
+
+    nixlStrideDesc() = default;
+
+    /**
+     * @brief Parametrized constructor for nixlStrideDesc
+     *
+     * @param addr    Start address of the first block
+     * @param len     Length of each block
+     * @param dev_id  deviceID/blockID/fileID
+     * @param stride  Byte distance between consecutive block starts
+     * @param count   Number of blocks in the run
+     */
+    nixlStrideDesc(const uintptr_t &addr,
+                   const size_t &len,
+                   const uint64_t &dev_id,
+                   const size_t &stride,
+                   const size_t &count)
+        : nixlBasicDesc(addr, len, dev_id),
+          stride(stride),
+          count(count) {}
+
+    /**
+     * @brief Compare all nixlStrideDesc fields for equality
+     */
+    friend bool
+    operator==(const nixlStrideDesc &lhs, const nixlStrideDesc &rhs) {
+        return static_cast<const nixlBasicDesc &>(lhs) == static_cast<const nixlBasicDesc &>(rhs) &&
+            lhs.stride == rhs.stride && lhs.count == rhs.count;
+    }
+
+    /**
+     * @brief Compare all nixlStrideDesc fields for inequality
+     */
+    friend bool
+    operator!=(const nixlStrideDesc &lhs, const nixlStrideDesc &rhs) {
+        return !(lhs == rhs);
+    }
 };
 
 /**
@@ -165,7 +255,7 @@ public:
      *
      * @param str   Serialized blob from another nixlBlobDesc
      */
-    nixlBlobDesc(const nixl_blob_t &str);
+    explicit nixlBlobDesc(const nixl_blob_t &str);
     /**
      * @brief Operator overloading (==) to compare nixlBlobDesc objects
      *
@@ -187,6 +277,62 @@ public:
     void
     print(const std::string &suffix) const;
 };
+
+/**
+ * @struct nixlRemoteDesc
+ * @brief A descriptor structure for remote buffers, with remote agent name bundled with a
+ * nixlBasicDesc.
+ */
+struct nixlRemoteDesc : public nixlBasicDesc {
+    /** Remote agent name */
+    std::string remoteAgent;
+
+    /** Reuse parent constructor without the remote agent name */
+    using nixlBasicDesc::nixlBasicDesc;
+
+    /**
+     * @brief Parametrized constructor for nixlRemoteDesc
+     *
+     * @param addr          Start of buffer/block/offset-in-file
+     * @param len           Length of buffer
+     * @param dev_id        deviceID/BlockID/bufferID (remote ID)
+     * @param remote_agent  Remote agent name
+     */
+    nixlRemoteDesc(const uintptr_t addr,
+                   const size_t len,
+                   const uint64_t dev_id,
+                   const std::string &remote_agent);
+
+    /**
+     * @brief Constructor for nixlRemoteDesc from nixlBasicDesc and remote agent name
+     *
+     * @param desc          nixlBasicDesc object
+     * @param remote_agent  Remote agent name
+     */
+    nixlRemoteDesc(const nixlBasicDesc &desc, const std::string &remote_agent);
+
+    /**
+     * @brief Deserializer constructor for nixlRemoteDesc with serialized blob
+     *
+     * @param str   Serialized blob from another nixlRemoteDesc
+     */
+    explicit nixlRemoteDesc(const nixl_blob_t &str);
+
+    /**
+     * @brief Serialize nixlRemoteDesc to a blob
+     */
+    nixl_blob_t
+    serialize() const;
+};
+
+/**
+ * @brief Operator overloading (==) to compare nixlRemoteDesc objects
+ *
+ * @param lhs   nixlRemoteDesc object
+ * @param rhs   nixlRemoteDesc object
+ */
+bool
+operator==(const nixlRemoteDesc &lhs, const nixlRemoteDesc &rhs);
 
 /**
  * @class nixlDescList
@@ -258,19 +404,20 @@ public:
     /**
      * @brief Check if nixlDescList is empty or not
      */
-    inline bool
-    isEmpty() const {
-        return (descs.size() == 0);
+    bool
+    isEmpty() const noexcept {
+        return descs.empty();
     }
 
-    /**
-     * @brief Operator [] overloading, get/set descriptor at [index].
-     *        Can throw std::out_of_range exception.
-     */
     const T &
-    operator[](unsigned int index) const;
-    virtual T &
-    operator[](unsigned int index);
+    operator[](size_t index) const {
+        return descs[index];
+    }
+
+    T &
+    operator[](size_t index) {
+        return descs[index];
+    }
 
     /**
      * @brief Vector like iterators for const and non-const elements
@@ -315,6 +462,16 @@ public:
     resize(const size_t &count);
 
     /**
+     * @brief Reserve space for nixlDescList object.
+     *
+     * @param count Number of elements to reserve
+     */
+    inline void
+    reserve(size_t count) {
+        descs.reserve(count);
+    }
+
+    /**
      * @brief Empty the descriptors list
      */
     inline void
@@ -327,6 +484,18 @@ public:
      */
     virtual void
     addDesc(const T &desc);
+
+    /**
+     * @brief Emplace a new descriptor into the descriptor list
+     *
+     * @param args Arguments to construct the descriptor
+     * @return     Reference to the newly emplaced descriptor
+     */
+    template<class... Args>
+    T &
+    emplace(Args &&...args) {
+        return descs.emplace_back(std::forward<Args>(args)...);
+    }
 
     /**
      * @brief Remove descriptor from list at index
@@ -364,16 +533,35 @@ public:
      */
     void
     print() const;
+
+    /**
+     * @brief Dump the descriptor list into a string for debugging
+     */
+    std::string
+    to_string(bool compact = false) const;
 };
 /**
  * @brief A typedef for a nixlDescList<nixlBasicDesc>
  *        used for creating transfer descriptor lists
  */
 using nixl_xfer_dlist_t = nixlDescList<nixlBasicDesc>;
+
+/**
+ * @brief A typedef for a nixlDescList<nixlStrideDesc>
+ *        used for creating compressed (strided) transfer descriptor lists
+ */
+using nixl_stride_dlist_t = nixlDescList<nixlStrideDesc>;
+
 /**
  * @brief A typedef for a nixlDescList<nixlBlobDesc>
  *        used for creating registratoin descriptor lists
  */
 using nixl_reg_dlist_t = nixlDescList<nixlBlobDesc>;
+/**
+ * @brief An alias for a nixlDescList<nixlRemoteDesc>
+ *        used for preparing a memory view handle for remote buffers
+ */
+using nixl_remote_dlist_t = nixlDescList<nixlRemoteDesc>;
+using nixl_local_dlist_t = nixlDescList<nixlBasicDesc>;
 
 #endif

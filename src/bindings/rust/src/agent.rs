@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,7 +14,21 @@
 // limitations under the License.
 
 use super::*;
-use crate::descriptors::{QueryResponseList, RegDescList};
+use crate::descriptors::{QueryResponseList, RegDescList, RemoteDescList};
+use crate::bindings::{
+    nixl_capi_agent_config_s as nixl_capi_agent_config_t,
+    nixl_capi_thread_sync_t, nixl_capi_create_configured_agent};
+
+impl From<ThreadSync> for nixl_capi_thread_sync_t {
+    fn from(value: ThreadSync) -> Self {
+        match value {
+            ThreadSync::None => crate::bindings::nixl_capi_thread_sync_t_NIXL_CAPI_THREAD_SYNC_NONE,
+            ThreadSync::Strict => crate::bindings::nixl_capi_thread_sync_t_NIXL_CAPI_THREAD_SYNC_STRICT,
+            ThreadSync::Rw => crate::bindings::nixl_capi_thread_sync_t_NIXL_CAPI_THREAD_SYNC_RW,
+            ThreadSync::Default => crate::bindings::nixl_capi_thread_sync_t_NIXL_CAPI_THREAD_SYNC_DEFAULT,
+        }
+    }
+}
 
 /// A NIXL agent that can create backends and manage memory
 #[derive(Debug, Clone)]
@@ -57,6 +71,48 @@ impl Agent {
             }
             _ => {
                 tracing::error!(agent.name = %name, error = "backend_error", "Failed to create NIXL agent");
+                Err(NixlError::BackendError)
+            }
+        }
+    }
+
+    /// Creates a new agent with the given configuration
+    pub fn new_configured(name: &str, cfg: &AgentConfig) -> Result<Self, NixlError> {
+        tracing::trace!(agent.name = %name, "Creating configured NIXL agent");
+        let c_name = CString::new(name)?;
+
+        // Prepare C ABI config
+        let mut c_cfg = nixl_capi_agent_config_t {
+            enable_prog_thread: cfg.enable_prog_thread,
+            enable_listen_thread: cfg.enable_listen_thread,
+            listen_port: cfg.listen_port,
+            thread_sync: cfg.thread_sync.into(),
+            num_workers: cfg.num_workers,
+            pthr_delay_us: cfg.pthr_delay_us,
+            lthr_delay_us: cfg.lthr_delay_us,
+            capture_telemetry: cfg.capture_telemetry,
+        };
+
+        let mut agent = ptr::null_mut();
+        let status = unsafe {
+            nixl_capi_create_configured_agent(c_name.as_ptr(), &mut c_cfg, &mut agent)
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => {
+                // SAFETY: If status is NIXL_CAPI_SUCCESS, agent is non-null
+                let handle = unsafe { NonNull::new_unchecked(agent) };
+                tracing::trace!(agent.name = %name, "Successfully created configured NIXL agent");
+                Ok(Self {
+                    inner: Arc::new(RwLock::new(AgentInner::new(handle, name.to_string()))),
+                })
+            }
+            NIXL_CAPI_ERROR_INVALID_PARAM => {
+                tracing::error!(agent.name = %name, error = "invalid_param", "Failed to create configured NIXL agent");
+                Err(NixlError::InvalidParam)
+            }
+            _ => {
+                tracing::error!(agent.name = %name, error = "backend_error", "Failed to create configured NIXL agent");
                 Err(NixlError::BackendError)
             }
         }
@@ -238,22 +294,28 @@ impl Agent {
         opt_args: Option<&OptArgs>,
     ) -> Result<RegistrationHandle, NixlError> {
         let mut reg_dlist = RegDescList::new(descriptor.mem_type())?;
-        unsafe {
-            reg_dlist.add_storage_desc(descriptor)?;
+        reg_dlist.add_storage_desc(descriptor)?;
 
+        let status = unsafe {
             nixl_capi_register_mem(
                 self.inner.write().unwrap().handle.as_ptr(),
                 reg_dlist.handle(),
                 opt_args.map_or(std::ptr::null_mut(), |args| args.inner.as_ptr()),
-            );
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(RegistrationHandle {
+                agent: Some(self.inner.clone()),
+                ptr: unsafe { descriptor.as_ptr() } as usize,
+                size: descriptor.size(),
+                dev_id: descriptor.device_id(),
+                mem_type: descriptor.mem_type(),
+            }),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
+            _ => Err(NixlError::BackendError),
         }
-        Ok(RegistrationHandle {
-            agent: Some(self.inner.clone()),
-            ptr: unsafe { descriptor.as_ptr() } as usize,
-            size: descriptor.size(),
-            dev_id: descriptor.device_id(),
-            mem_type: descriptor.mem_type(),
-        })
     }
 
     /// Query information about memory/storage
@@ -287,6 +349,80 @@ impl Agent {
         match status {
             NIXL_CAPI_SUCCESS => Ok(resp),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
+            _ => Err(NixlError::BackendError),
+        }
+    }
+
+    /// Prepares a memory view for local buffers
+    ///
+    /// # Arguments
+    /// * `descs` - Descriptor list for the local buffers
+    /// * `opt_args` - Optional arguments, carrying the backend hint
+    ///
+    /// # Safety
+    /// The buffers must stay allocated and registered until the view is dropped.
+    pub unsafe fn prep_mem_view_local(
+        &self,
+        descs: &XferDescList,
+        opt_args: Option<&OptArgs>,
+    ) -> Result<MemView, NixlError> {
+        let mut view = std::ptr::null_mut();
+        let inner_guard = self.inner.write().unwrap();
+
+        let status = unsafe {
+            nixl_capi_prep_mem_view_local(
+                inner_guard.handle.as_ptr(),
+                descs.handle(),
+                &mut view,
+                opt_args.map_or(std::ptr::null_mut(), |args| args.inner.as_ptr()),
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(MemView::new(
+                self.inner.clone(),
+                NonNull::new(view).ok_or(NixlError::InvalidDataPointer)?,
+            )),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
+            _ => Err(NixlError::BackendError),
+        }
+    }
+
+    /// Prepares a memory view for remote buffers
+    ///
+    /// # Arguments
+    /// * `descs` - Descriptor list for the remote buffers, each naming its
+    ///   owning agent
+    /// * `opt_args` - Optional arguments, carrying the backend hint
+    ///
+    /// # Safety
+    /// The buffers must stay allocated and registered until the view is dropped.
+    pub unsafe fn prep_mem_view_remote(
+        &self,
+        descs: &RemoteDescList,
+        opt_args: Option<&OptArgs>,
+    ) -> Result<MemView, NixlError> {
+        let mut view = std::ptr::null_mut();
+        let inner_guard = self.inner.write().unwrap();
+
+        let status = unsafe {
+            nixl_capi_prep_mem_view_remote(
+                inner_guard.handle.as_ptr(),
+                descs.handle(),
+                &mut view,
+                opt_args.map_or(std::ptr::null_mut(), |args| args.inner.as_ptr()),
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(MemView::new(
+                self.inner.clone(),
+                NonNull::new(view).ok_or(NixlError::InvalidDataPointer)?,
+            )),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -307,16 +443,15 @@ impl Agent {
 
         let data = data as *const u8;
 
-        if data.is_null() {
-            tracing::trace!(
-                error = "invalid_data_pointer",
-                "Failed to get local metadata"
-            );
-            return Err(NixlError::InvalidDataPointer);
-        }
-
         match status {
             NIXL_CAPI_SUCCESS => {
+                if data.is_null() {
+                    tracing::trace!(
+                        error = "invalid_data_pointer",
+                        "Failed to get local metadata"
+                    );
+                    return Err(NixlError::InvalidDataPointer);
+                }
                 let bytes = unsafe {
                     let slice = std::slice::from_raw_parts(data, len);
                     let vec = slice.to_vec();
@@ -329,6 +464,10 @@ impl Agent {
             NIXL_CAPI_ERROR_INVALID_PARAM => {
                 tracing::error!(error = "invalid_param", "Failed to get local metadata");
                 Err(NixlError::InvalidParam)
+            }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to get local metadata");
+                Err(NixlError::NotFound)
             }
             _ => {
                 tracing::error!(error = "backend_error", "Failed to get local metadata");
@@ -376,6 +515,10 @@ impl Agent {
                 tracing::error!(error = "invalid_param", "Failed to get local partial metadata");
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to get local partial metadata");
+                Err(NixlError::NotFound)
+            }
             _ => {
                 tracing::error!(error = "backend_error", "Failed to get local partial metadata");
                 Err(NixlError::BackendError)
@@ -413,6 +556,10 @@ impl Agent {
                 tracing::error!(error = "invalid_param", "Failed to load remote metadata");
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to load remote metadata");
+                Err(NixlError::NotFound)
+            }
             _ => {
                 tracing::error!(error = "backend_error", "Failed to load remote metadata");
                 Err(NixlError::BackendError)
@@ -435,6 +582,7 @@ impl Agent {
         match status {
             NIXL_CAPI_SUCCESS => Ok(()),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -461,6 +609,8 @@ impl Agent {
 
         match status {
             NIXL_CAPI_SUCCESS => Ok(XferDlistHandle::new(dlist_hndl, inner_guard.handle)),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -493,6 +643,7 @@ impl Agent {
                 self.inner.clone(),
             )),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -586,6 +737,10 @@ impl Agent {
                 );
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to send local metadata to etcd");
+                Err(NixlError::NotFound)
+            }
             _ => {
                 tracing::error!(
                     error = "backend_error",
@@ -620,6 +775,10 @@ impl Agent {
                 tracing::error!(error = "invalid_param", "Failed to send local partial metadata to etcd");
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to send local partial metadata to etcd");
+                Err(NixlError::NotFound)
+            }
             _ => Err(NixlError::BackendError)
         }
     }
@@ -641,7 +800,7 @@ impl Agent {
         tracing::trace!(remote_agent = %remote_name, "Fetching remote metadata from etcd");
 
         let c_remote_name = CString::new(remote_name)?;
-        let inner_guard = self.inner.write().unwrap();
+        let mut inner_guard = self.inner.write().unwrap();
 
         let status = unsafe {
             bindings::nixl_capi_fetch_remote_md(
@@ -653,13 +812,15 @@ impl Agent {
 
         match status {
             NIXL_CAPI_SUCCESS => {
-                self.inner
-                    .write()
-                    .unwrap()
+                    inner_guard
                     .remotes
                     .insert(remote_name.to_string());
                 tracing::trace!(remote_agent = %remote_name, "Successfully fetched remote metadata from etcd");
                 Ok(())
+            }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", remote_agent = %remote_name, "Failed to fetch remote metadata from etcd");
+                Err(NixlError::NotFound)
             }
             NIXL_CAPI_ERROR_INVALID_PARAM => {
                 tracing::error!(error = "invalid_param", remote_agent = %remote_name, "Failed to fetch remote metadata from etcd");
@@ -699,6 +860,10 @@ impl Agent {
                     "Failed to invalidate local metadata in etcd"
                 );
                 Err(NixlError::InvalidParam)
+            }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to invalidate local metadata in etcd");
+                Err(NixlError::NotFound)
             }
             _ => {
                 tracing::error!(
@@ -760,6 +925,10 @@ impl Agent {
             NIXL_CAPI_ERROR_INVALID_PARAM => {
                 tracing::error!(error = "invalid_param", remote_agent = %remote_agent, "Failed to send notification");
                 Err(NixlError::InvalidParam)
+            }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", remote_agent = %remote_agent, "Failed to send notification");
+                Err(NixlError::NotFound)
             }
             _ => {
                 tracing::error!(error = "backend_error", remote_agent = %remote_agent, "Failed to send notification");
@@ -851,6 +1020,7 @@ impl Agent {
         match status {
             NIXL_CAPI_SUCCESS => Ok((duration_us, err_margin_us, CostMethod::from(method))),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -899,6 +1069,10 @@ impl Agent {
                 tracing::error!(error = "invalid_param", "Failed to post transfer request");
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to post transfer request");
+                Err(NixlError::NotFound)
+            }
             _ => {
                 tracing::error!(error = "backend_error", "Failed to post transfer request");
                 Err(NixlError::BackendError)
@@ -920,6 +1094,31 @@ impl Agent {
         match status {
             NIXL_CAPI_SUCCESS => Ok(XferStatus::Success), // Transfer completed
             NIXL_CAPI_IN_PROG => Ok(XferStatus::InProgress),  // Transfer in progress
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
+            _ => Err(NixlError::BackendError),
+        }
+    }
+
+    /// Asks the backend to cancel an in-flight transfer request.
+    ///
+    /// The transfer keeps the buffers until [`Agent::get_xfer_status`] returns a terminal
+    /// status. If the backend cannot cancel, nothing happens and the transfer runs to
+    /// completion.
+    ///
+    /// # Errors
+    /// * `InvalidParam` - The request handle is not valid
+    /// * `BackendError` - The native call threw
+    pub fn cancel_xfer_req(&self, req: &XferRequest) -> Result<(), NixlError> {
+        let status = unsafe {
+            bindings::nixl_capi_cancel_xfer_req(
+                self.inner.write().unwrap().handle.as_ptr(),
+                req.handle(),
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(()),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
             _ => Err(NixlError::BackendError),
         }
@@ -950,6 +1149,7 @@ impl Agent {
                 Ok(Backend{ inner: NonNull::new(backend).ok_or(NixlError::FailedToCreateBackend)? })
             }
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            NIXL_CAPI_ERROR_NOT_FOUND => Err(NixlError::NotFound),
             _ => Err(NixlError::BackendError),
         }
     }
@@ -983,6 +1183,10 @@ impl Agent {
                 tracing::error!(error = "invalid_param", "Failed to get notifications");
                 Err(NixlError::InvalidParam)
             }
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to get notifications");
+                Err(NixlError::NotFound)
+            }
             _ => {
                 tracing::error!(error = "backend_error", "Failed to get notifications");
                 Err(NixlError::BackendError)
@@ -998,6 +1202,44 @@ pub(crate) struct AgentInner {
     pub(crate) handle: NonNull<bindings::nixl_capi_agent_s>,
     pub(crate) backends: HashMap<String, NonNull<bindings::nixl_capi_backend_s>>,
     pub(crate) remotes: HashSet<String>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ThreadSync {
+    None,
+    Strict,
+    Rw,
+    Default,
+}
+
+// Must match `default_comm_port` in nixl_types.h
+pub const DEFAULT_COMM_PORT: i32 = 8888;
+
+#[derive(Clone, Debug)]
+pub struct AgentConfig {
+    pub enable_prog_thread: bool,
+    pub enable_listen_thread: bool,
+    pub listen_port: i32,
+    pub thread_sync: ThreadSync,
+    pub num_workers: u32,
+    pub pthr_delay_us: u64,
+    pub lthr_delay_us: u64,
+    pub capture_telemetry: bool,
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            enable_prog_thread: true,
+            enable_listen_thread: false,
+            listen_port: DEFAULT_COMM_PORT,
+            thread_sync: ThreadSync::None,
+            num_workers: 1,
+            pthr_delay_us: 0,
+            lthr_delay_us: 100_000,
+            capture_telemetry: false,
+        }
+    }
 }
 
 unsafe impl Send for AgentInner {}
@@ -1018,21 +1260,29 @@ impl AgentInner {
     }
 
     fn invalidate_remote_md(&mut self, remote_agent: &str) -> Result<(), NixlError> {
-        unsafe {
-            if self.remotes.remove(remote_agent) {
-                nixl_capi_invalidate_remote_md(self.handle.as_ptr(), remote_agent.as_ptr().cast());
-            } else {
-                return Err(NixlError::InvalidParam);
-            }
+        if !self.remotes.contains(remote_agent) {
+            return Err(NixlError::InvalidParam);
         }
-        Ok(())
+        let status = unsafe {
+            nixl_capi_invalidate_remote_md(
+                self.handle.as_ptr(),
+                CString::new(remote_agent)?.as_ptr().cast(),
+            )
+        };
+        match status {
+            // NOT_FOUND means the agent already dropped it, which is the goal state
+            NIXL_CAPI_SUCCESS | NIXL_CAPI_ERROR_NOT_FOUND => {
+                self.remotes.remove(remote_agent);
+                Ok(())
+            }
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            _ => Err(NixlError::BackendError),
+        }
     }
 
     fn invalidate_all_remotes(&mut self) -> Result<(), NixlError> {
-        unsafe {
-            for remote in self.remotes.drain() {
-                nixl_capi_invalidate_remote_md(self.handle.as_ptr(), remote.as_ptr().cast());
-            }
+        for remote in self.remotes.iter().cloned().collect::<Vec<_>>() {
+            self.invalidate_remote_md(&remote)?;
         }
         Ok(())
     }
@@ -1045,7 +1295,17 @@ impl Drop for AgentInner {
             // invalidate all remotes
             for remote in self.remotes.iter() {
                 tracing::trace!(remote.agent = %remote, "Invalidating remote agent");
-                nixl_capi_invalidate_remote_md(self.handle.as_ptr(), remote.as_ptr().cast());
+
+                let c_remote = match CString::new(remote.as_str()) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        tracing::warn!(remote.agent = %remote, error = ?e,
+                            "Skipping remote invalidation: remote name contains interior NULL");
+                        continue;
+                    }
+                };
+
+                nixl_capi_invalidate_remote_md(self.handle.as_ptr(), c_remote.as_ptr().cast());
             }
 
             // destroy all backends

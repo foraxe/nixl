@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,36 +18,135 @@
 #ifndef GPUNETIO_BACKEND_AUX_H
 #define GPUNETIO_BACKEND_AUX_H
 
+#include <array>
 #include <atomic>
+#include <charconv>
+#include <chrono>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <mutex>
+#include <shared_mutex>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <sys/types.h>
+#include <system_error>
 #include <thread>
 #include <vector>
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+
+#include <infiniband/verbs.h>
+#include <infiniband/mlx5dv.h>
 
 #include <cuda.h>
 #include <cuda_runtime.h>
 
-#include <doca_buf_array.h>
 #include <doca_ctx.h>
 #include <doca_dev.h>
 #include <doca_error.h>
-#include <doca_gpunetio.h>
 #include <doca_log.h>
-#include <doca_mmap.h>
-#include <doca_rdma.h>
+#include <doca_verbs.h>
+#include <doca_verbs_bridge.h>
 #include <doca_rdma_bridge.h>
+#include <doca_gpunetio.h>
+#include <doca_gpunetio_verbs_def.h>
 
+#include "verbs/verbs.h"
 #include "backend/backend_engine.h"
-#include "common/str_tools.h"
 #include "nixl.h"
 
 // Local includes
 #include "common/nixl_time.h"
+#include "gpunetio_oob_endpoint.h"
 
-constexpr uint32_t DOCA_MAX_COMPLETION_INFLIGHT = 128;
-constexpr uint32_t DOCA_MAX_COMPLETION_INFLIGHT_MASK = (DOCA_MAX_COMPLETION_INFLIGHT - 1);
+namespace nixl::gpunetio {
+
+inline constexpr uint32_t maxNativeQps = 32;
+
+#ifdef NIXL_GPUNETIO_DEVICE_API_HOST
+inline constexpr uint32_t defaultNativeQps = 1;
+#else
+inline constexpr uint32_t defaultNativeQps = 0;
+#endif
+
+/** Device GET QPs per peer; 0 creates none and disables device GET. */
+inline uint32_t
+parseNativeQps(std::string_view value) {
+    if (value.empty()) {
+        return defaultNativeQps;
+    }
+    uint32_t count = 0;
+    const auto result = std::from_chars(value.data(), value.data() + value.size(), count);
+    if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+        count > maxNativeQps) {
+        throw std::invalid_argument("native_qp_count must be an integer in [0, 32]");
+    }
+    return count;
+}
+
+inline bool
+parseNativeChannel(std::string_view value, uint32_t count, uint32_t &channel) {
+    channel = 0;
+    if (value.empty()) {
+        return count != 0;
+    }
+    constexpr std::string_view prefix = "native_channel=";
+    if (value.substr(0, prefix.size()) != prefix) {
+        return false;
+    }
+    value.remove_prefix(prefix.size());
+    const auto result = std::from_chars(value.data(), value.data() + value.size(), channel);
+    return result.ec == std::errc{} && result.ptr == value.data() + value.size() && channel < count;
+}
+
+struct readRange {
+    uintptr_t localAddr;
+    uintptr_t remoteAddr;
+    size_t size;
+    uint32_t localKey;
+    uint32_t remoteKey;
+};
+
+/** Merge only adjacent same-key ranges whose combined READ fits the SDK length limit. */
+inline bool
+canCoalesceRead(const readRange &previous, const readRange &next, size_t max_read_size) {
+    return previous.size <= max_read_size && next.size <= max_read_size - previous.size &&
+        previous.localAddr <= std::numeric_limits<uintptr_t>::max() - previous.size &&
+        previous.remoteAddr <= std::numeric_limits<uintptr_t>::max() - previous.size &&
+        previous.localAddr + previous.size == next.localAddr &&
+        previous.remoteAddr + previous.size == next.remoteAddr &&
+        previous.localKey == next.localKey && previous.remoteKey == next.remoteKey;
+}
+
+inline bool
+canPairWrite(uintptr_t address,
+             size_t length,
+             uint32_t key,
+             uintptr_t next_address,
+             size_t next_length,
+             uint32_t next_key,
+             size_t remaining,
+             size_t max_length) {
+    // The final descriptor may carry an arrival marker; never fold it into a pair.
+    return remaining > 2 && length != 0 && next_length != 0 && key == next_key &&
+        next_address >= address && next_address - address == length &&
+        next_length <= std::numeric_limits<uintptr_t>::max() - next_address &&
+        next_length <= max_length && length <= max_length - next_length;
+}
+
+/** WQEs for one descriptor: a WQE carries at most the SDK transfer limit, and at least one. */
+inline uint64_t
+descriptorWqeCount(size_t length) {
+    constexpr size_t max_length = DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE;
+    return length <= max_length ? 1 : length / max_length + (length % max_length != 0 ? 1 : 0);
+}
+
+} // namespace nixl::gpunetio
+
 constexpr uint32_t RDMA_SEND_QUEUE_SIZE = 2048;
 constexpr uint32_t RDMA_RECV_QUEUE_SIZE = (RDMA_SEND_QUEUE_SIZE * 2);
 constexpr uint32_t DOCA_POST_STREAM_NUM = 4;
@@ -55,108 +154,123 @@ constexpr uint32_t DOCA_XFER_REQ_SIZE = 512;
 constexpr uint32_t DOCA_XFER_REQ_MAX = 32;
 constexpr uint32_t DOCA_XFER_REQ_MASK = (DOCA_XFER_REQ_MAX - 1);
 constexpr uint32_t DOCA_ENG_MAX_CONN = 20;
-constexpr uint32_t DOCA_RDMA_CM_LOCAL_PORT_CLIENT = 6543;
-constexpr uint32_t DOCA_RDMA_CM_LOCAL_PORT_SERVER = 6544;
+constexpr uint32_t VERBS_TEST_HOP_LIMIT = 255;
+
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 #define DOCA_RDMA_SERVER_ADDR_LEN \
-    (MAX (MAX (DOCA_DEVINFO_IPV4_ADDR_SIZE, DOCA_DEVINFO_IPV6_ADDR_SIZE), DOCA_GID_BYTE_LENGTH))
+    (MAX(MAX(DOCA_DEVINFO_IPV4_ADDR_SIZE, DOCA_DEVINFO_IPV6_ADDR_SIZE), DOCA_GID_BYTE_LENGTH))
 // Pre-fill the whole recv queue with notif once
 constexpr uint32_t DOCA_MAX_NOTIF_INFLIGHT = RDMA_RECV_QUEUE_SIZE;
 constexpr uint32_t DOCA_MAX_NOTIF_MESSAGE_SIZE = 8192;
+constexpr time_t DOCA_OOB_SOCKET_TIMEOUT_SEC = 10;
 constexpr uint32_t DOCA_NOTIF_NULL = 0xFFFFFFFF;
 
 #ifndef ACCESS_ONCE
 #define ACCESS_ONCE(x) (*(volatile uint8_t *)&(x))
 #endif
 
-struct nixlDocaMmap {
-    nixlDocaMmap(void *addr,
-                  uint32_t elem_num,
-                  size_t elem_size,
-                  struct doca_dev *dev);
-    nixlDocaMmap();
-
-    ~nixlDocaMmap();
-
-    void *addr;
-    uint32_t elem_num;
-    size_t elem_size;
-    struct doca_dev *dev;
-    struct doca_mmap *mmap;
-};
-
-struct nixlDocaBarr {
-    nixlDocaBarr(struct doca_mmap *mmap,
-                     uint32_t elem_num,
-                     size_t elem_size,
-                     struct doca_gpu *gpu);
-    ~nixlDocaBarr();
-
-    struct doca_mmap *mmap;
-    uint32_t elem_num;
-    size_t elem_size;
-    struct doca_gpu *gpu;
-    struct doca_buf_arr *barr;
-    struct doca_gpu_buf_arr *barr_gpu;
-};
-
-struct docaXferReqGpu {
-    uint32_t id;
-    uintptr_t larr[DOCA_XFER_REQ_SIZE];
-    uintptr_t rarr[DOCA_XFER_REQ_SIZE];
+struct docaSlotDesc {
+    uintptr_t lbuf[DOCA_XFER_REQ_SIZE];
+    uintptr_t rbuf[DOCA_XFER_REQ_SIZE];
     size_t size[DOCA_XFER_REQ_SIZE];
+    uint32_t lkey[DOCA_XFER_REQ_SIZE];
+    uint32_t rkey[DOCA_XFER_REQ_SIZE];
     uint16_t num;
-    uint8_t in_use;
     uint32_t conn_idx;
     uint32_t has_notif_msg_idx;
-    size_t msg_sz;
-    struct doca_gpu_buf_arr *notif_barr_gpu;
-    uint64_t *last_rsvd;
-    uint64_t *last_posted;
+    uint32_t msg_sz;
+    uint64_t last_wqe;
+    uintptr_t lbuf_notif;
+    uint32_t lkey_notif;
     nixl_xfer_op_t backendOp; /* Needed only in case of GPU device transfer */
-    struct doca_gpu_dev_rdma *rdma_gpu_data; /* DOCA RDMA instance GPU handler */
-    struct doca_gpu_dev_rdma *rdma_gpu_notif; /* DOCA RDMA instance GPU handler */
+    doca_gpu_dev_verbs_qp *qp_data;
+    doca_gpu_dev_verbs_qp *qp_notif;
+    struct docaQpProgress *qp_progress;
+    uint32_t wait_completion_mask;
+    uint32_t posting_ctas_done;
+    uint8_t has_two_sge;
+    // Keep optional fields last so one-SGE requests need not publish them.
+    uintptr_t lbuf2[DOCA_XFER_REQ_SIZE];
+    size_t size2[DOCA_XFER_REQ_SIZE];
+    uint32_t lkey2[DOCA_XFER_REQ_SIZE];
+    uint8_t num_sge[DOCA_XFER_REQ_SIZE];
 };
 
-struct nixlDocaMem {
-    void *addr;
-    uint32_t len;
-    struct nixlDocaMmap *mmap;
-    struct nixlDocaBarr *barr;
-    void *export_mmap;
-    size_t export_len;
-    uint32_t devId;
+struct docaStripedWriteLaunch {
+    uint32_t count;
+    uint32_t positions[DOCA_XFER_REQ_MAX];
+    uint32_t owners[DOCA_XFER_REQ_MAX];
 };
+
+enum docaSlotState : uint32_t {
+    DOCA_XFER_STATE_PREPARED = 1,
+    DOCA_XFER_STATE_COMPLETE,
+    DOCA_XFER_STATE_ERROR,
+};
+
+struct docaQpProgress {
+    // Keep SQ credit checking and posting ordered while waits remain cancellable.
+    int data_producer_lock;
+};
+
+struct docaHostState {
+    uint32_t failed;
+    uint32_t slot[DOCA_XFER_REQ_MAX];
+};
+
+static_assert(DOCA_XFER_REQ_MAX > 0 && DOCA_XFER_REQ_MAX <= 32 &&
+                  (DOCA_XFER_REQ_MAX & (DOCA_XFER_REQ_MAX - 1)) == 0,
+              "GPUNETIO progress requires a power-of-two ring with at most 32 slots");
+
+struct docaGpuState {
+    // Host requests EXIT at teardown; either side can latch ABORT on failure.
+    uint32_t control;
+    uint32_t inflight;
+    // Only the host writes it: nonzero makes the progress kernel return between iterations, and a
+    // relaunch resumes from the state kept in GPU memory.
+    uint32_t pause;
+};
+
+constexpr uint32_t DOCA_GPU_EXIT = 1U;
+constexpr uint32_t DOCA_GPU_ABORT = 2U;
 
 struct nixlDocaNotif {
     uint32_t elems_num;
     uint32_t elems_size;
-    uint8_t *send_addr;
-    std::atomic<uint32_t> send_pi;
-    struct nixlDocaMmap *send_mmap;
-    struct nixlDocaBarr *send_barr;
-    uint8_t *recv_addr;
+    uint8_t *send_addr = nullptr;
+    std::unique_ptr<nixl::doca::verbs::mr> send_mr;
+    uint8_t *recv_addr = nullptr;
     std::atomic<uint32_t> recv_pi;
-    struct nixlDocaMmap *recv_mmap;
-    struct nixlDocaBarr *recv_barr;
+    std::unique_ptr<nixl::doca::verbs::mr> recv_mr;
+    // Send buffers not owned by a prepared request or by a genNotif() in progress.
+    std::mutex send_lock;
+    std::vector<uint32_t> send_free;
+
+    /** Own a send buffer until releaseSendSlot(); false when every buffer is owned. */
+    bool
+    acquireSendSlot(uint32_t &slot) {
+        std::lock_guard<std::mutex> lock(send_lock);
+        if (send_free.empty()) {
+            return false;
+        }
+        slot = send_free.back();
+        send_free.pop_back();
+        return true;
+    }
+
+    void
+    releaseSendSlot(uint32_t slot) {
+        std::lock_guard<std::mutex> lock(send_lock);
+        send_free.push_back(slot);
+    }
 };
 
-struct docaXferCompletion {
-    uint8_t completed;
-    struct docaXferReqGpu *xferReqRingGpu;
-};
-
-struct docaNotifRecv {
-    struct doca_gpu_dev_rdma *rdma_qp;
-    struct doca_gpu_buf_arr *barr_gpu;
-    int num_msg;
-};
-
-struct docaNotifSend {
-    struct doca_gpu_dev_rdma *rdma_qp;
-    struct doca_gpu_buf_arr *barr_gpu;
-    int buf_idx;
-    size_t msg_sz;
+struct docaNotif {
+    doca_gpu_dev_verbs_qp *qp_gpu;
+    uint32_t msg_lkey;
+    uintptr_t msg_buf;
+    size_t msg_size;
+    uint32_t msg_num;
 };
 
 class nixlDocaConnection : public nixlBackendConnMD {
@@ -171,17 +285,19 @@ public:
 // A private metadata has to implement get, and has all the metadata
 class nixlDocaPrivateMetadata : public nixlBackendMD {
 private:
-    nixlDocaMem mem;
-    nixl_blob_t remoteMmapStr;
+    std::shared_ptr<nixl::doca::verbs::mr> mr;
+    uint32_t devId = 0;
+    bool peerGpu = false; // VRAM owned by a GPU other than the engine's
+    nixl_blob_t remoteMrStr;
 
 public:
-    nixlDocaPrivateMetadata() : nixlBackendMD (true) {}
+    nixlDocaPrivateMetadata() : nixlBackendMD(true) {}
 
     ~nixlDocaPrivateMetadata() {}
 
     std::string
     get() const {
-        return remoteMmapStr;
+        return remoteMrStr;
     }
 
     friend class nixlDocaEngine;
@@ -191,57 +307,132 @@ public:
 class nixlDocaPublicMetadata : public nixlBackendMD {
 
 public:
-    nixlDocaMem mem;
+    std::unique_ptr<nixl::doca::verbs::mr> mr;
     nixlDocaConnection conn;
 
-    nixlDocaPublicMetadata() : nixlBackendMD (false) {}
+    nixlDocaPublicMetadata() : nixlBackendMD(false) {}
 
     ~nixlDocaPublicMetadata() {}
 };
 
 struct nixlDocaRdmaQp {
-    struct doca_dev *dev; /* DOCA device handler associated to queues */
-    struct doca_gpu *gpu; /* DOCA device handler associated to queues */
-    struct doca_rdma *rdma_data; /* DOCA RDMA instance */
-    struct doca_gpu_dev_rdma *rdma_gpu_data; /* DOCA RDMA instance GPU handler */
-    struct doca_ctx *rdma_ctx_data; /* DOCA context to be used with DOCA RDMA */
-    const void *connection_details_data; /* Remote peer connection details */
-    size_t conn_det_len_data; /* Remote peer connection details data length */
-    struct doca_rdma_connection *connection_data; /* The RDMA_CM connection instance */
+    std::unique_ptr<nixl::doca::verbs::qp> qp_data;
+    uint32_t qpn_data;
+    uint32_t rqpn_data;
 
-    struct doca_rdma *rdma_notif; /* DOCA RDMA instance */
-    struct doca_gpu_dev_rdma *rdma_gpu_notif; /* DOCA RDMA instance GPU handler */
-    struct doca_ctx *rdma_ctx_notif; /* DOCA context to be used with DOCA RDMA */
-    const void *connection_details_notif; /* Remote peer connection details */
-    size_t conn_det_len_notif; /* Remote peer connection details data length */
-    struct doca_rdma_connection *connection_notif; /* The RDMA_CM connection instance */
+    std::unique_ptr<nixl::doca::verbs::qp> qp_notif;
+    uint32_t qpn_notif;
+    uint32_t rqpn_notif;
+    doca_verbs_gid remote_gid{};
+    uint32_t remote_lid = 0;
+    bool dataProgrammed = false;
+    bool notifProgrammed = false;
+    std::vector<std::unique_ptr<nixl::doca::verbs::qp>> qp_write;
+    std::vector<uint32_t> qpn_write;
+    std::vector<uint32_t> rqpn_write;
+    std::vector<bool> writeProgrammed;
+    // Device GET channels. Only device kernels post on them, never the host progress kernels:
+    // device completion checks every CQE of its QP in FIFO order.
+    std::vector<std::unique_ptr<nixl::doca::verbs::qp>> qp_native;
+    std::vector<uint32_t> qpn_native;
+    std::vector<uint32_t> rqpn_native;
+    std::vector<bool> nativeProgrammed;
+
+    bool
+    closeDataQps() {
+        bool closed = qp_data == nullptr || qp_data->close();
+        for (auto &qp : qp_write) {
+            closed = qp->close() && closed;
+        }
+        for (auto &qp : qp_native) {
+            closed = qp->close() && closed;
+        }
+        return closed;
+    }
+    // Host-side RC QP for simple NIXL_WRITE requests. It bypasses the per-request GPU kernel.
+    struct ibv_qp *qp_host = nullptr;
+    struct ibv_cq *cq_host = nullptr;
+    uint32_t qpn_host = 0;
+    uint32_t rqpn_host = 0;
+    bool hostProgrammed = false;
+
+    ~nixlDocaRdmaQp() {
+        if (qp_host != nullptr) {
+            ibv_destroy_qp(qp_host);
+        }
+        if (cq_host != nullptr) {
+            ibv_destroy_cq(cq_host);
+        }
+    }
+
+    struct docaQpProgress *progress_gpu = nullptr;
 };
 
+struct nixlDocaEngine;
 
-void nixlDocaEngineCheckCudaError (cudaError_t result, const char *message);
-void nixlDocaEngineCheckCuError (CUresult result, const char *message);
-int oob_connection_client_setup (const char *server_ip, int *oob_sock_fd);
-void oob_connection_client_close (int oob_sock_fd);
-void oob_connection_server_close (int oob_sock_fd);
-doca_error_t open_doca_device_with_ibdev_name (const uint8_t *value, size_t val_size, struct doca_dev **retval);
-void * threadProgressFunc (void *arg);
-
+void
+nixlDocaEngineCheckCudaError(cudaError_t result, const char *message);
+void
+nixlDocaEngineCheckCuError(CUresult result, const char *message);
+int
+oob_connection_client_setup(const char *server_ip,
+                            int *oob_sock_fd,
+                            uint16_t server_port = GPUNETIO_DEFAULT_OOB_PORT);
+int
+setOobSocketTimeouts(int oob_sock_fd);
+void
+oob_connection_client_close(int oob_sock_fd);
+void
+oob_connection_server_close(int oob_sock_fd);
+doca_verbs_context *
+open_ib_device(char *name);
 doca_error_t
-doca_kernel_write (cudaStream_t stream,
-                   struct doca_gpu_dev_rdma *rdma_gpu,
-                   struct docaXferReqGpu *xferReqRing,
-                   uint32_t pos);
+create_verbs_ah_attr(doca_verbs_context *verbs_context,
+                     uint32_t gid_index,
+                     enum doca_verbs_addr_type addr_type,
+                     doca_verbs_ah_attr **verbs_ah_attr);
 doca_error_t
-doca_kernel_read (cudaStream_t stream,
-                  struct doca_gpu_dev_rdma *rdma_gpu,
-                  struct docaXferReqGpu *xferReqRing,
+connect_verbs_qp(nixlDocaEngine *eng,
+                 doca_verbs_qp *qp,
+                 uint32_t rqpn,
+                 const doca_verbs_gid &remote_gid,
+                 uint32_t remote_lid);
+void *
+threadProgressFunc(void *arg);
+int
+netif_get_addr(const char *if_name,
+               sa_family_t af,
+               struct sockaddr *saddr,
+               struct sockaddr *netmask);
+doca_error_t
+doca_kernel_write(cudaStream_t stream,
+                  doca_gpu_dev_verbs_qp *qp_gpu,
+                  struct docaSlotDesc *xferReqRing,
+                  struct docaGpuState *gpu_state,
+                  docaHostState *host_state,
                   uint32_t pos);
 doca_error_t
-doca_kernel_progress (cudaStream_t stream,
-                      struct docaXferCompletion *completion_list,
-                      struct docaNotifRecv *notif_fill,
-                      struct docaNotifRecv *notif_progress,
-                      struct docaNotifSend *notif_send_gpu,
-                      uint32_t *exit_flag);
+doca_kernel_write_striped(cudaStream_t stream,
+                          struct docaSlotDesc *xferReqRing,
+                          struct docaGpuState *gpu_state,
+                          docaHostState *host_state,
+                          docaStripedWriteLaunch launch,
+                          uint32_t qp_count);
+doca_error_t
+doca_kernel_read(cudaStream_t stream,
+                 doca_gpu_dev_verbs_qp *qp_gpu,
+                 struct docaSlotDesc *xferReqRing,
+                 struct docaGpuState *gpu_state,
+                 docaHostState *host_state,
+                 uint32_t pos,
+                 bool wait_for_completion);
+doca_error_t
+doca_kernel_progress(cudaStream_t stream,
+                     struct docaSlotDesc *xfer_req_ring,
+                     struct docaGpuState *gpu_state,
+                     struct docaNotif *notif_fill,
+                     struct docaNotif *notif_progress,
+                     struct docaNotif *notif_send_gpu,
+                     docaHostState *host_state);
 
 #endif /* GPUNETIO_BACKEND_AUX_H */

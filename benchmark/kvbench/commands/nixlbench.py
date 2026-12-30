@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -12,6 +12,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+from typing import Optional
 
 from models.model_config import ModelConfig
 from models.models import BaseModelArch
@@ -63,6 +65,7 @@ class NIXLBench:
         benchmark_group="default",
         gds_mt_num_threads=1,
         gpunetio_device_list="0",
+        gpunetio_oob_list="",
         hf3fs_iopool_size=64,
         obj_access_key="",
         obj_secret_key="",
@@ -73,8 +76,10 @@ class NIXLBench:
         obj_use_virtual_addressing=False,
         obj_endpoint_override="",
         obj_req_checksum="supported",
+        obj_ca_bundle="",
         # Additional nixlbench arguments
         large_blk_iter_ftr=16,
+        recreate_xfer=False,
     ):
         """
         Initialize a NIXLBench instance with benchmark configuration.
@@ -115,6 +120,7 @@ class NIXLBench:
             worker_type (str, optional): Type of worker. Defaults to "nixl".
             gds_mt_num_threads (int, optional): Number of threads for GDS_MT plugin. Defaults to 1.
             gpunetio_device_list (str, optional): GPU device list for GPUNETIO plugin. Defaults to "0".
+            gpunetio_oob_list (str, optional): OOB network interface name for control path for GPUNETIO plugin. Defaults to "".
             hf3fs_iopool_size (int, optional): IO pool size for HF3FS plugin. Defaults to 64.
             obj_access_key (str, optional): Access key for OBJ/S3 plugin. Defaults to "".
             obj_secret_key (str, optional): Secret key for OBJ/S3 plugin. Defaults to "".
@@ -125,6 +131,7 @@ class NIXLBench:
             obj_use_virtual_addressing (bool, optional): Use virtual addressing for OBJ/S3. Defaults to False.
             obj_endpoint_override (str, optional): Endpoint override for OBJ/S3. Defaults to "".
             obj_req_checksum (str, optional): Required checksum for OBJ/S3. Defaults to "supported".
+            obj_ca_bundle (str, optional): Path to a CA bundle for OBJ/S3. Defaults to "".
             large_blk_iter_ftr (int, optional): Factor to reduce iterations for large blocks. Defaults to 16.
         """
         self.model = model
@@ -162,6 +169,7 @@ class NIXLBench:
         self.worker_type = worker_type
         self.gds_mt_num_threads = gds_mt_num_threads
         self.gpunetio_device_list = gpunetio_device_list
+        self.gpunetio_oob_list = gpunetio_oob_list
         self.hf3fs_iopool_size = hf3fs_iopool_size
         self.obj_access_key = obj_access_key
         self.obj_secret_key = obj_secret_key
@@ -172,7 +180,9 @@ class NIXLBench:
         self.obj_use_virtual_addressing = obj_use_virtual_addressing
         self.obj_endpoint_override = obj_endpoint_override
         self.obj_req_checksum = obj_req_checksum
+        self.obj_ca_bundle = obj_ca_bundle
         self.large_blk_iter_ftr = large_blk_iter_ftr
+        self.recreate_xfer = recreate_xfer
         self._override_defaults()
 
     def set_io_size(self, io_size: int):
@@ -182,13 +192,18 @@ class NIXLBench:
     def _configure_gds(self, source: str, destination: str):
         """Configure GDS and GDS_MT plugins (same logic for both)"""
         if source == "file":
+            if destination not in ("memory", "gpu"):
+                raise ValueError(f"Invalid destination for GDS/GDS_MT: {destination}")
             self.op_type = "READ"
-            self.target_seg_type = "VRAM"
+            self.initiator_seg_type = "VRAM" if destination == "gpu" else "DRAM"
         elif source == "gpu":
             self.op_type = "WRITE"
-            self.target_seg_type = "FILE"
+            self.initiator_seg_type = "VRAM"
         else:
             raise ValueError(f"Invalid source for GDS/GDS_MT: {source}")
+        # nixlbench derives FILE_SEG from the storage backend, but still parses
+        # target_seg_type as a memory type before constructing its descriptors.
+        self.target_seg_type = "DRAM"
 
     def _configure_posix(self, source: str, destination: str):
         """Configure POSIX and HF3FS plugins (same logic for both)"""
@@ -202,7 +217,7 @@ class NIXLBench:
             raise ValueError(f"Invalid source for POSIX/HF3FS: {source}")
 
     def _configure_ucx(self, backend: str, source: str, destination: str):
-        """Configure UCX, UCX_MO, GPUNETIO, and Mooncake plugins (same logic for all)"""
+        """Configure UCX, GPUNETIO, Mooncake, and Libfabric plugins (same logic for all)"""
         arg_to_seg_type = {
             "memory": "DRAM",
             "gpu": "VRAM",
@@ -223,13 +238,31 @@ class NIXLBench:
             )
 
     def _configure_obj(self, source: str, destination: str):
-        """Configure OBJ plugin for object storage operations"""
-        if source == "memory":
-            self.target_seg_type = "OBJ"
-        elif destination == "memory":
-            self.initiator_seg_type = "OBJ"
+        """Configure OBJ plugin for object storage operations."""
+        arg_to_seg_type = {
+            "memory": "DRAM",
+            "gpu": "VRAM",
+        }
+
+        src_local = source in arg_to_seg_type
+        dst_local = destination in arg_to_seg_type
+
+        if src_local and dst_local:
+            raise ValueError(
+                f"Invalid source/destination for OBJ: source={source}, destination={destination}, "
+                f"both are local — exactly one must be a remote OBJ endpoint"
+            )
+        if src_local:
+            self.op_type = "WRITE"
+            self.initiator_seg_type = arg_to_seg_type[source]
+        elif dst_local:
+            self.op_type = "READ"
+            self.initiator_seg_type = arg_to_seg_type[destination]
         else:
-            raise ValueError(f"Invalid source for OBJ: {source}")
+            raise ValueError(
+                f"Invalid source/destination for OBJ: source={source}, destination={destination}, "
+                f"one of them must be in {list(arg_to_seg_type.keys())}"
+            )
 
     def configure_segment_type(self, backend: str, source: str, destination: str):
         backend_lower = backend.lower()
@@ -238,18 +271,25 @@ class NIXLBench:
             self._configure_gds(source, destination)
         elif backend_lower in ["posix", "hf3fs"]:
             self._configure_posix(source, destination)
-        elif backend_lower in ["ucx", "ucx_mo", "gpunetio", "mooncake"]:
+        elif backend_lower in ["ucx", "gpunetio", "mooncake", "libfabric"]:
             self._configure_ucx(backend_lower, source, destination)
         elif backend_lower == "obj":
             self._configure_obj(source, destination)
         else:
             raise ValueError(f"Invalid backend: {backend}")
 
-    def configure_scheme(self, scheme: str = "pairwise", direction: str = "isl"):
+    def configure_scheme(self, scheme: Optional[str] = None, direction: str = "isl"):
         """
         Configure the scheme based on the model configuration.
         For ISL (input)
+
+        Args:
+            scheme (str, optional): Communication scheme. Defaults to the
+                scheme this instance was created with (--scheme).
+            direction (str, optional): "isl" or "osl". Defaults to "isl".
         """
+        if scheme is None:
+            scheme = self.scheme
         if scheme == "tp":
             if direction == "isl":
                 self.num_initiator_dev = 1
@@ -320,6 +360,7 @@ class NIXLBench:
             "worker_type": self.worker_type,
             "gds_mt_num_threads": self.gds_mt_num_threads,
             "gpunetio_device_list": self.gpunetio_device_list,
+            "gpunetio_oob_list": self.gpunetio_oob_list,
             "hf3fs_iopool_size": self.hf3fs_iopool_size,
             "obj_access_key": self.obj_access_key,
             "obj_secret_key": self.obj_secret_key,
@@ -330,8 +371,10 @@ class NIXLBench:
             "obj_use_virtual_addressing": self.obj_use_virtual_addressing,
             "obj_endpoint_override": self.obj_endpoint_override,
             "obj_req_checksum": self.obj_req_checksum,
+            "obj_ca_bundle": self.obj_ca_bundle,
             # Additional nixlbench parameters
             "large_blk_iter_ftr": self.large_blk_iter_ftr,
+            "recreate_xfer": self.recreate_xfer,
         }
 
     @staticmethod
@@ -379,6 +422,7 @@ class NIXLBench:
             "benchmark_group": "default",
             "gds_mt_num_threads": 1,
             "gpunetio_device_list": "0",
+            "gpunetio_oob_list": "",
             "hf3fs_iopool_size": 64,
             "obj_access_key": "",
             "obj_secret_key": "",
@@ -389,8 +433,10 @@ class NIXLBench:
             "obj_use_virtual_addressing": False,
             "obj_endpoint_override": "",
             "obj_req_checksum": "supported",
+            "obj_ca_bundle": "",
             # Additional nixlbench defaults
             "large_blk_iter_ftr": 16,
+            "recreate_xfer": False,
         }
 
     def plan(self, format: str = "text"):

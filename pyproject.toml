@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,24 +14,43 @@
 # limitations under the License.
 
 [build-system]
-requires = ["meson-python", "pybind11", "patchelf", "pyyaml", "types-PyYAML", "pytest"]
+requires = ["meson-python>=0.19", "pybind11", "patchelf", "pyyaml", "types-PyYAML", "pytest", "build", "setuptools>=80.9.0", "torch==2.14.*"]
 build-backend = "mesonpy"
 
 [project]
-name = 'nixl'
-version = '0.6.0'
-description = 'NIXL Python API'
-readme = 'README.md'
-license = {file = 'LICENSE'}
-requires-python = '>=3.9'
+name = "nixl-cu13"
+version = "1.6.0"
+description = "NIXL Python API"
+readme = "README.md"
+license = "MIT AND Apache-2.0"
+license-files = [
+  "LICENSE",
+  "runtime/ep/LICENSE-DeepEP",
+  "licenses/NVIDIA-proprietary-LICENSE.txt",
+]
+requires-python = ">=3.10"
 authors = [
-  {name = 'NIXL Developers', email = 'nixl-developers@nvidia.com'}
+  {name = "NIXL Developers", email = "nixl-developers@nvidia.com"}
 ]
 
 dependencies = ["torch", "numpy"]
 
+[tool.mypy]
+mypy_path = ["src/bindings/python/nixl-meta", "runtime/store/python"]
+ignore_missing_imports = true
+# Two `nixl_ep/__init__.py` files coexist legitimately: the meta-dispatcher
+# under `src/bindings/python/nixl-meta/nixl_ep/` and the actual EP source
+# under `examples/device/ep/nixl_ep/`. Without explicit_package_bases mypy
+# refuses to resolve them and errors with "Duplicate module named nixl_ep".
+explicit_package_bases = true
+
 [tool.isort]
 profile = "black"
+known_first_party = ["nixl"]
 
 [tool.meson-python.args]
-setup = ['-Dinstall_headers=false']
+setup = ["-Dinstall_headers=false"]
+
+[tool.meson-python.wheel]
+# The wheel already carries these files in its CUDA backend package.
+exclude = ["{libdir}/libnixl_device_sm_*.bc"]

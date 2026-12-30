@@ -96,7 +96,7 @@ def get_kv_size_per_token(self, token_count: int=1) -> int:
     # Example implementation based on Llama 3.1:
     return int(
         self.num_layers * (self.num_heads / self.group_size) * \
-        self.head_dim * 2 * get_precision_size(self.model_config.model.model_quant_mode) * token_count
+        self.head_dim * 2 * get_precision_size(self.model_config.model.kvcache_quant_mode) * token_count
     )
 ```
 
@@ -122,6 +122,15 @@ def to_dict(self) -> Dict[str, Any]:
         # Add all relevant model parameters here
     }
 ```
+
+### 4.4 `get_kv_size_per_token_across_tp()` (optional)
+
+The batch size counts IOs of `get_io_size()` bytes over all tensor parallel
+ranks, so it is based on the physical KV bytes every rank moves, not only the
+unique ones. The default returns `get_kv_size_per_token()`, which is right when
+TP shards the cache evenly. Override it if `get_io_size()` keeps replicated
+data per rank, e.g. more TP ranks than KV heads (see `qwen3.py`) or an MLA
+latent shared by all heads (see `deepseek_r1.py`).
 
 ## 5. Testing your implementation
 

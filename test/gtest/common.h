@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,16 +17,27 @@
 #ifndef TEST_GTEST_COMMON_H
 #define TEST_GTEST_COMMON_H
 
+#include <atomic>
 #include <iostream>
 #include <iomanip>
 #include <cassert>
 #include <cstdint>
+#include <list>
 #include <memory>
 #include <stack>
 #include <optional>
 #include <mutex>
+#include <regex>
+#include <utility>
+#include <vector>
+#include <string>
+#include <string_view>
+#include "gtest/gtest.h"
+#include "absl/log/log_sink.h"
+#include "absl/log/log_entry.h"
 
 namespace gtest {
+
 constexpr const char *
 GetMockBackendName() {
     return "MOCK_BACKEND";
@@ -46,15 +57,21 @@ public:
 
 class ScopedEnv {
 public:
+    ~ScopedEnv();
+
     void
     addVar(const std::string &name, const std::string &value);
+    /** @brief Remove a variable for the scope's lifetime, for tests that need
+     *         it genuinely unset rather than set to an empty value. */
+    void
+    unsetVar(const std::string &name);
     void
     popVar();
 
 private:
     class Variable {
     public:
-        Variable(const std::string &name, const std::string &value);
+        Variable(const std::string &name, const std::optional<std::string> &value);
         Variable(Variable &&other);
         ~Variable();
 
@@ -102,6 +119,145 @@ private:
     uint16_t _max_port = MAX_PORT;
 };
 
+using log_ignore_entry_t = std::pair<std::regex, size_t>;
+
+class LogIgnoreGuard {
+public:
+    explicit LogIgnoreGuard(const std::regex &rx);
+    explicit LogIgnoreGuard(const std::string &rx);
+
+    ~LogIgnoreGuard();
+
+    LogIgnoreGuard(LogIgnoreGuard &&) = delete;
+    LogIgnoreGuard(const LogIgnoreGuard &) = delete;
+
+    void
+    operator=(LogIgnoreGuard &&) = delete;
+    void
+    operator=(const LogIgnoreGuard &) = delete;
+
+    [[nodiscard]] size_t
+    getIgnoredCount() const noexcept;
+
+private:
+    std::list<log_ignore_entry_t>::iterator iter_;
+};
+
+class LogProblemCounter : private absl::LogSink {
+public:
+    LogProblemCounter();
+    ~LogProblemCounter();
+
+    LogProblemCounter(LogProblemCounter &&) = delete;
+    LogProblemCounter(const LogProblemCounter &) = delete;
+
+    void
+    operator=(LogProblemCounter &&) = delete;
+    void
+    operator=(const LogProblemCounter &) = delete;
+
+    [[nodiscard]] static size_t
+    getProblemCount() noexcept;
+
+private:
+    void
+    Send(const absl::LogEntry &entry) override;
+};
+
+class LogMessageCounter : private absl::LogSink {
+public:
+    explicit LogMessageCounter(std::string_view needle);
+    ~LogMessageCounter() override;
+
+    LogMessageCounter(LogMessageCounter &&) = delete;
+    LogMessageCounter(const LogMessageCounter &) = delete;
+
+    void
+    operator=(LogMessageCounter &&) = delete;
+    void
+    operator=(const LogMessageCounter &) = delete;
+
+    [[nodiscard]] size_t
+    count() const noexcept;
+
+private:
+    void
+    Send(const absl::LogEntry &entry) override;
+
+    const std::string needle_;
+    const absl::LogSeverityAtLeast minLogLevel_;
+    std::atomic<size_t> count_ = 0;
+};
+
+struct nixlTestParam {
+    std::string backendName;
+    bool progressThreadEnabled;
+    unsigned numWorkers;
+    unsigned numThreads;
+    std::string engineConfig;
+    bool sglEnabled = false;
+    // Empty keeps the backend default ucx_error_handling_mode.
+    std::string ucxErrHandlingMode;
+};
+
+using nixl_test_t = testing::TestWithParam<nixlTestParam>;
+
+// A payload starts with its full index and the seed, then a byte pattern, so
+// swapped buffers and stale writes both show up. size must be at least 8.
+void
+fillPayload(void *addr, size_t size, uint32_t index, uint32_t seed);
+
+[[nodiscard]] bool
+checkPayload(const void *addr, size_t size, uint32_t index, uint32_t seed);
+
 } // namespace gtest
+
+#define NIXL_INSTANTIATE_TEST(_test_name,               \
+                              _test_case,               \
+                              _backend,                 \
+                              _progress_thread_enabled, \
+                              _num_workers,             \
+                              _num_threads,             \
+                              _engine_config)           \
+    INSTANTIATE_TEST_SUITE_P(                           \
+        _test_name,                                     \
+        _test_case,                                     \
+        testing::ValuesIn(std::vector<nixlTestParam>(   \
+            {{_backend, _progress_thread_enabled, _num_workers, _num_threads, _engine_config}})));
+
+#define NIXL_INSTANTIATE_TEST_SGL(_test_name,                                    \
+                                  _test_case,                                    \
+                                  _backend,                                      \
+                                  _progress_thread_enabled,                      \
+                                  _num_workers,                                  \
+                                  _num_threads,                                  \
+                                  _engine_config)                                \
+    INSTANTIATE_TEST_SUITE_P(                                                    \
+        _test_name,                                                              \
+        _test_case,                                                              \
+        testing::ValuesIn(std::vector<nixlTestParam>({{_backend,                 \
+                                                       _progress_thread_enabled, \
+                                                       _num_workers,             \
+                                                       _num_threads,             \
+                                                       _engine_config,           \
+                                                       true}})));
+
+#define NIXL_INSTANTIATE_TEST_UCX_ERR_MODE(_test_name,                           \
+                                           _test_case,                           \
+                                           _backend,                             \
+                                           _progress_thread_enabled,             \
+                                           _num_workers,                         \
+                                           _num_threads,                         \
+                                           _err_handling_mode)                   \
+    INSTANTIATE_TEST_SUITE_P(                                                    \
+        _test_name,                                                              \
+        _test_case,                                                              \
+        testing::ValuesIn(std::vector<nixlTestParam>({{_backend,                 \
+                                                       _progress_thread_enabled, \
+                                                       _num_workers,             \
+                                                       _num_threads,             \
+                                                       "",                       \
+                                                       false,                    \
+                                                       _err_handling_mode}})));
 
 #endif /* TEST_GTEST_COMMON_H */

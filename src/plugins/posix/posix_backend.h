@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,118 +15,157 @@
  * limitations under the License.
  */
 
-#ifndef POSIX_BACKEND_H
-#define POSIX_BACKEND_H
+#ifndef NIXL_SRC_PLUGINS_POSIX_POSIX_BACKEND_H
+#define NIXL_SRC_PLUGINS_POSIX_POSIX_BACKEND_H
 
+#include <exception>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
-#include <absl/strings/str_format.h>
+
 #include "backend/backend_engine.h"
-#include "posix_queue.h"
+#include "file/file_path_mode.h"
+#include "io_queue.h"
+#include "sync.h"
+
+// POSIX reuses the shared owned-fd base (path-mode devId stored for dereg).
+using nixlPosixFileMD = nixlFilePathMD;
 
 class nixlPosixBackendReqH : public nixlBackendReqH {
-private:
-    const nixl_xfer_op_t            &operation;      // The transfer operation (read/write)
-    const nixl_meta_dlist_t         &local;          // Local memory descriptor list
-    const nixl_meta_dlist_t         &remote;         // Remote memory descriptor list
-    const nixl_opt_b_args_t         *opt_args;       // Optional backend-specific arguments
-    const nixl_b_params_t           *custom_params_; // Custom backend parameters
-    const int                       queue_depth_;    // Queue depth for async I/O
-    std::unique_ptr<nixlPosixQueue> queue;           // Async I/O queue instance
-    const nixlPosixQueue::queue_t   queue_type_;     // Type of queue used
-
-    nixl_status_t initQueues();                      // Initialize async I/O queue
-
 public:
     nixlPosixBackendReqH(const nixl_xfer_op_t &operation,
                          const nixl_meta_dlist_t &local,
                          const nixl_meta_dlist_t &remote,
-                         const nixl_opt_b_args_t* opt_args,
-                         const nixl_b_params_t* custom_params);
+                         std::unique_ptr<nixlPosixIOQueue> &io_queue);
     ~nixlPosixBackendReqH() {};
 
-    nixl_status_t postXfer();
-    nixl_status_t prepXfer();
-    nixl_status_t checkXfer();
+    nixl_status_t
+    postXfer();
+    nixl_status_t
+    prepXfer();
+    nixl_status_t
+    checkXfer();
+
+    // True once every completion (confirmed I/Os and expected cancellations) has been reaped.
+    bool
+    isComplete() const {
+        return num_confirmed_ios_ == enqueued_ios_ && cancels_expected_ == cancels_seen_;
+    }
+
+    // Best-effort abort of outstanding I/O. Queued entries fail synchronously; in-flight
+    // ones get async cancels that isComplete() waits for. Idempotent, and a no-op on a
+    // complete request. Returns the number of async cancellations requested.
+    unsigned
+    requestCancellation();
 
     // Exception classes
-    class exception: public std::exception {
-        private:
-            const nixl_status_t code_;
-        public:
-            exception(const std::string& msg, nixl_status_t code)
-                : std::exception(), code_(code) {}
-            nixl_status_t code() const noexcept { return code_; }
+    class exception : public std::exception {
+    private:
+        const nixl_status_t code_;
+
+    public:
+        exception(const std::string &msg, nixl_status_t code) : std::exception(), code_(code) {}
+
+        nixl_status_t
+        code() const noexcept {
+            return code_;
+        }
     };
+
+private:
+    void
+    ioDone(uint32_t data_size, int error);
+    static void
+    ioDoneClb(void *ctx, uint32_t data_size, int error);
+    void
+    cancelDone();
+    static void
+    cancelDoneClb(void *ctx);
+    nixl_status_t
+    queueResult(nixl_status_t queue_result);
+
+    const nixl_xfer_op_t &operation; // The transfer operation (read/write)
+    const nixl_meta_dlist_t &local; // Local memory descriptor list
+    const nixl_meta_dlist_t &remote; // Remote memory descriptor list
+    int enqueued_ios_ = 0; // Number of accepted IOs
+    int num_confirmed_ios_ = 0; // Number of confirmed IOs
+    bool transfer_failed_ = false; // Set if any io of the current transfer failed
+    bool cancellation_requested_ = false; // Set when cancellation begins for this transfer
+    unsigned cancels_expected_ = 0; // Cancellations expected for this request
+    unsigned cancels_seen_ = 0; // Cancellations completed for this request
+    std::unique_ptr<nixlPosixIOQueue> &io_queue_; // Async I/O queue instance
 };
 
 class nixlPosixEngine : public nixlBackendEngine {
 private:
-    const nixlPosixQueue::queue_t queue_type_;
+    std::string_view io_queue_type_;
+    mutable std::unique_ptr<nixlPosixIOQueue> io_queue_;
+    mutable nixlLock io_queue_lock_;
+    nixl::PathModeDevIdRegistry path_mode_devids_;
 
 public:
-    nixlPosixEngine(const nixlBackendInitParams* init_params);
+    static nixl_b_params_t
+    getPluginParams();
+
+    nixlPosixEngine(const nixlBackendInitParams *init_params);
     virtual ~nixlPosixEngine() = default;
 
-    bool supportsRemote() const override {
-        return false;
-    }
-
-    bool supportsLocal() const override {
-        return true;
-    }
-
-    bool supportsNotif() const override {
-        return false;
-    }
-
-    nixl_mem_list_t getSupportedMems() const override {
+    nixl_mem_list_t
+    getSupportedMems() const override {
         return {FILE_SEG, DRAM_SEG};
     }
 
-    nixl_status_t registerMem(const nixlBlobDesc &mem,
-                              const nixl_mem_t &nixl_mem,
-                              nixlBackendMD* &out) override;
+    nixl_status_t
+    registerMem(const nixlBlobDesc &mem, const nixl_mem_t &nixl_mem, nixlBackendMD *&out) override;
 
-    nixl_status_t deregisterMem(nixlBackendMD* meta) override;
+    nixl_status_t
+    deregisterMem(nixlBackendMD *meta) override;
 
-    nixl_status_t connect(const std::string &remote_agent) override {
+    nixl_status_t
+    connect(const std::string &remote_agent) override {
         return NIXL_SUCCESS;
     }
 
-    nixl_status_t disconnect(const std::string &remote_agent) override {
+    nixl_status_t
+    disconnect(const std::string &remote_agent) override {
         return NIXL_SUCCESS;
     }
 
-    nixl_status_t unloadMD(nixlBackendMD* input) override {
+    nixl_status_t
+    unloadMD(nixlBackendMD *input) override {
         return NIXL_SUCCESS;
     }
 
-    nixl_status_t prepXfer(const nixl_xfer_op_t &operation,
-                           const nixl_meta_dlist_t &local,
-                           const nixl_meta_dlist_t &remote,
-                           const std::string &remote_agent,
-                           nixlBackendReqH* &handle,
-                           const nixl_opt_b_args_t* opt_args=nullptr) const override;
+    nixl_status_t
+    prepXfer(const nixl_xfer_op_t &operation,
+             const nixl_meta_dlist_t &local,
+             const nixl_meta_dlist_t &remote,
+             const std::string &remote_agent,
+             nixlBackendReqH *&handle,
+             const nixl_opt_b_args_t *opt_args = nullptr) const override;
 
-    nixl_status_t postXfer(const nixl_xfer_op_t &operation,
-                           const nixl_meta_dlist_t &local,
-                           const nixl_meta_dlist_t &remote,
-                           const std::string &remote_agent,
-                           nixlBackendReqH* &handle,
-                           const nixl_opt_b_args_t* opt_args=nullptr) const override;
+    nixl_status_t
+    postXfer(const nixl_xfer_op_t &operation,
+             const nixl_meta_dlist_t &local,
+             const nixl_meta_dlist_t &remote,
+             const std::string &remote_agent,
+             nixlBackendReqH *&handle,
+             const nixl_opt_b_args_t *opt_args = nullptr) const override;
 
-    nixl_status_t checkXfer(nixlBackendReqH* handle) const override;
-    nixl_status_t releaseReqH(nixlBackendReqH* handle) const override;
+    nixl_status_t
+    checkXfer(nixlBackendReqH *handle) const override;
+    nixl_status_t
+    releaseReqH(nixlBackendReqH *handle) const override;
 
     nixl_status_t
     queryMem(const nixl_reg_dlist_t &descs, std::vector<nixl_query_resp_t> &resp) const override;
 
-    nixl_status_t loadLocalMD(nixlBackendMD* input, nixlBackendMD* &output) override {
+    nixl_status_t
+    loadLocalMD(nixlBackendMD *input, nixlBackendMD *&output) override {
         output = input;
         return NIXL_SUCCESS;
     }
 };
 
-#endif // POSIX_BACKEND_H
+#endif

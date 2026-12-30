@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -45,9 +45,10 @@ int verify_plugin(std::string name, nixlPluginManager& plugin_manager)
     std::cout << "\nLoading " << name << " plugin..." << std::endl;
 
     // Load the plugin
-    auto plugin_ = plugin_manager.loadPlugin(name);
+    auto plugin_ = plugin_manager.loadBackendPlugin(name);
     if (!plugin_) {
-        std::cerr << "Failed to load " << name << " plugin" << std::endl;
+        std::cerr << "WARNING: Skipping " << name
+                  << " plugin: unavailable at runtime (see plugin loader diagnostics)" << std::endl;
         return -1;
     }
 
@@ -64,9 +65,6 @@ int verify_plugin(std::string name, nixlPluginManager& plugin_manager)
 int main(int argc, char** argv) {
     char *plugindir = NULL;
     std::set<nixl_backend_t> staticPlugs;
-
-    std::set<std::string> plugins = {
-        "UCX", "GDS", "POSIX", "UCX_MO", "MOCK_BACKEND", "GPUNETIO", "OBJ", "GDS_MT"};
 
     if (argc > 1 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
         print_usage(argv[0]);
@@ -85,41 +83,48 @@ int main(int argc, char** argv) {
         plugin_manager.addPluginDirectory(plugindir);
     }
 
+    std::set<std::string> plugins;
+    for (const auto &plugin : plugin_manager.getAvailBackendPluginNames()) {
+        plugins.insert(plugin);
+    }
+
     // Print list of static plugins available
     std::cout << "Available static plugins:" << std::endl;
-    for (const auto& plugin : plugin_manager.getStaticPlugins()) {
+    for (const auto &plugin : plugin_manager.getBackendStaticPlugins()) {
         std::cout << " - " << plugin.name << std::endl;
         staticPlugs.insert(plugin.name);
     }
 
     // First make sure tested plugins are not already loaded
     for (const auto& plugin : plugins) {
-        plugin_manager.unloadPlugin(plugin);
+        plugin_manager.unloadBackendPluginForUnitTest(plugin);
     }
 
     for (const auto& plugin : plugins) {
+        // Discovered plugins may depend on optional vendor runtimes that are
+        // absent from the test environment. Keep testing the remaining plugins.
         verify_plugin(plugin, plugin_manager);
     }
 
     // List all loaded plugins
     std::cout << "\nLoaded plugins:" << std::endl;
-    for (const auto& name : plugin_manager.getLoadedPluginNames()) {
+    for (const auto &name : plugin_manager.getLoadedBackendPluginNames()) {
         std::cout << " - " << name << std::endl;
     }
 
     for (const auto& plugin : plugins) {
-        plugin_manager.unloadPlugin(plugin);
+        plugin_manager.unloadBackendPluginForUnitTest(plugin);
     }
 
     // List all loaded plugins and make sure static plugins are present
     std::cout << "Loaded plugins after unload:" << std::endl;
-    for (const auto& name : plugin_manager.getLoadedPluginNames()) {
+    for (const auto &name : plugin_manager.getLoadedBackendPluginNames()) {
         std::cout << " - " << name << std::endl;
     }
 
     // Plugins loaded should only be the static plugins
-    if (plugin_manager.getLoadedPluginNames().size() !=
-        staticPlugs.size()) {
+    auto loaded_plugins = plugin_manager.getLoadedBackendPluginNames();
+    if (loaded_plugins.size() != staticPlugs.size()) {
         std::cerr << "TEST FAILED: Dynamic Plugins are still loaded." << std::endl;
         return -1;
     }

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -18,20 +18,78 @@ unit_test_deps = [
     gtest_dep,
 ]
 
-aws_s3 = dependency('aws-cpp-sdk-s3', static: false, required: false)
-if aws_s3.found()
+if is_variable('gpunetio_backend_interface')
+    subdir('gpunetio')
+endif
+
+if is_variable('obj_backend_interface')
     subdir('obj')
     unit_test_deps += [obj_unit_test_dep]
+endif
+
+if is_variable('redis_backend_interface')
+    subdir('redis')
+    unit_test_deps += [redis_unit_test_dep]
+endif
+
+if is_variable('wqs_backend_interface')
+    subdir('plugins/wqs')
+endif
+
+if is_variable('daos_backend_interface')
+    subdir('daos')
+    unit_test_deps += [daos_unit_test_dep]
+endif
+
+if enabled_plugins.get('NVCOMP')
+    subdir('nvcomp')
 endif
 
 subdir('agent')
 unit_test_deps += [agent_unit_test_dep]
 
+subdir('descriptors')
+unit_test_deps += [descriptors_unit_test_dep]
+
+subdir('device_ops')
+unit_test_deps += [device_ops_unit_test_dep]
+
+subdir('cute')
+unit_test_deps += [cute_unit_test_dep]
+
+subdir('util')
+unit_test_deps += [util_unit_test_dep]
+
+if nixl_trace_enabled
+    subdir('tracing')
+    unit_test_deps += [tracing_unit_test_dep]
+endif
+
+subdir('telemetry')
+unit_test_deps += [telemetry_unit_test_dep]
+
+if is_variable('gds_backend_interface') or is_variable(
+    'gds_mt_backend_interface',
+)
+    subdir('gds')
+    unit_test_deps += [gds_unit_test_dep]
+endif
+
+cpp = meson.get_compiler('cpp')
+azure_storage_blobs = cpp.find_library('azure-storage-blobs', required: false)
+if enabled_plugins.get('AZURE_BLOB') and azure_storage_blobs.found()
+    subdir('azure_blob')
+    unit_test_deps += [azure_blob_unit_test_dep]
+endif
+
 unit_test_exe = executable('unit',
     sources : [
         'main.cpp',
+        'allocation_counter.cpp',
+        'ucx_memory_policy.cpp',
+        '../common.cpp',
     ],
-    cpp_args : cpp_args,
+    cpp_args : cpp_flags,
     dependencies : unit_test_deps,
     include_directories: [
         nixl_inc_dirs,
@@ -42,3 +100,6 @@ unit_test_exe = executable('unit',
 )
 
 test('unit', unit_test_exe)
+test('unit_tracing', unit_test_exe,
+     args: ['--gtest_filter=Tracing.*:TracePhaseSink.*:TraceContext.*:NvtxEvents.*:NvtxSpan.*:*TracingAgentFixture.*:tracingEnabledAgentFixture.*'],
+     env: sanitizer_env, suite: 'sanitizer')

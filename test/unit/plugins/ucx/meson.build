@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,26 +13,58 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-ucx_backend_dep = declare_dependency(link_with: ucx_backend_lib, include_directories: [nixl_inc_dirs, '../../../../src/plugins/ucx'])
+# ROCm comes from the root project's rocm_dep (-Drocm_path). ROCm and CUDA stay
+# mutually exclusive per test binary: a single translation unit cannot carry
+# both -DHAVE_ROCM and -DHAVE_CUDA (see cpp_args below).
+ucx_test_dep = [ ucx_dep, nixl_common_dep, ucx_backend_interface]
 
-if cuda_dep.found()
-    cuda_dependencies = [cuda_dep]
-    cpp_args = '-DHAVE_CUDA'
+if rocm_dep.found()
+    # UCX built --with-rocm pulls in hiprtc; these tests are its only consumer
+    # in this tree, so it is added here rather than to the shared rocm_dep.
+    rocm_ucx_dep = declare_dependency(
+        dependencies : rocm_dep,
+        link_args : ['-L' + rocm_lib_path, '-lhiprtc'])
+    ucx_test_dep += [ rocm_ucx_dep ]
+    ucx_test_cpp_args = ['-DHAVE_GPU', '-DHAVE_ROCM', '-D__HIP_PLATFORM_AMD__', '-Wno-deprecated-declarations']
+elif cuda_dep.found()
+    ucx_test_dep += [ cuda_dep ]
+    ucx_test_cpp_args = ['-DHAVE_GPU', '-DHAVE_CUDA']
 else
-    cuda_dependencies = []
-    cpp_args = '-UHAVE_CUDA'
+    ucx_test_cpp_args = ['-UHAVE_CUDA']
 endif
+
+ucx_backend_test_dep = [nixl_dep, nixl_infra, thread_dep] + ucx_test_dep + nixl_test_utils_dep
+ucx_test_include_directories = [nixl_inc_dirs, utils_inc_dirs]
 
 ucx_backend_test = executable('ucx_backend_test',
         'ucx_backend_test.cpp',
-        dependencies: [nixl_dep, nixl_infra, nixl_common_deps, ucx_backend_dep, ucx_dep, thread_dep] + cuda_dependencies,
-        include_directories: [nixl_inc_dirs, utils_inc_dirs, '../../../../src/plugins/ucx'],
-        cpp_args : cpp_args,
+        dependencies: ucx_backend_test_dep,
+        include_directories: ucx_test_include_directories,
+        cpp_args : ucx_test_cpp_args,
         install: true)
 
 ucx_backend_multi = executable('ucx_backend_multi',
            'ucx_backend_multi.cpp',
-           dependencies: [nixl_dep, nixl_infra, nixl_common_deps, ucx_backend_dep, ucx_dep, thread_dep] + cuda_dependencies,
-           include_directories: [nixl_inc_dirs, utils_inc_dirs, '../../../../src/plugins/ucx'],
-           cpp_args : cpp_args,
+           dependencies: ucx_backend_test_dep,
+           include_directories: ucx_test_include_directories,
+           cpp_args : ucx_test_cpp_args,
            install: true)
+
+if get_option('buildtype') != 'release'
+
+    ucx_worker_bin = executable('ucx_worker_test',
+               'ucx_worker_test.cpp',
+               dependencies: ucx_test_dep,
+               include_directories: ucx_test_include_directories,
+               install: true)
+
+    if cuda_dep.found() or rocm_dep.found()
+        ucx_worker_gpu_bin = executable('ucx_worker_test_gpu',
+                       'ucx_worker_test.cpp',
+                       dependencies: ucx_test_dep,
+                       include_directories: ucx_test_include_directories,
+                       cpp_args : ['-DUSE_VRAM'] + ucx_test_cpp_args,
+                       install: true)
+    endif
+
+endif

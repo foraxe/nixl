@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,8 +20,15 @@
 //! `nixl` crate.
 
 use nixl_sys::*;
-use std::env;
+use std::time::{Duration, Instant};
+use std::{env, thread};
+use std::collections::HashMap;
 
+mod env_guard;
+use env_guard::EnvGuard;
+
+mod common;
+use common::*;
 // Helper function to create an agent with error handling
 fn create_test_agent(name: &str) -> Result<Agent, NixlError> {
     Agent::new(name)
@@ -39,19 +46,61 @@ fn setup_agent_with_backend(agent: &Agent) -> Result<OptArgs, NixlError> {
     Ok(opt_args)
 }
 
-fn create_agent_with_backend(name: &str) -> Result<(Agent, OptArgs), NixlError> {
-    let agent = Agent::new(name).expect("Failed to create agent");
-    let plugins = agent.get_available_plugins().expect("Failed to get available plugins");
-    let plugin_name = find_plugin(&plugins, "UCX").expect("Failed to find plugin");
-    let (_mems, params) = agent.get_plugin_params(&plugin_name).expect("Failed to get plugin params");
-    agent.create_backend(&plugin_name, &params).expect("Failed to create backend");
-
-    let mut opt_args = OptArgs::new().expect("Failed to create opt args");
-    let _ = opt_args.add_backend(&agent.get_backend("UCX").unwrap());
-
-    Ok((agent, opt_args))
+/// Enables telemetry into a freshly created temporary directory for the
+/// lifetime of `env_guard`. The returned `TempDir` removes the directory when
+/// dropped (panic-safe), so callers must keep it alive for the whole test.
+fn enable_telemetry_with_temp_dir(env_guard: &EnvGuard, test_name: &str) -> tempfile::TempDir {
+    let telemetry_dir = tempfile::Builder::new()
+        .prefix(&format!("nixl-rust-telemetry-{test_name}-"))
+        .tempdir()
+        .expect("failed to create telemetry directory");
+    env_guard.set("NIXL_TELEMETRY_ENABLE", "1");
+    env_guard.set(
+        "NIXL_TELEMETRY_DIR",
+        telemetry_dir
+            .path()
+            .to_str()
+            .expect("telemetry directory path is not valid UTF-8"),
+    );
+    telemetry_dir
 }
 
+
+// Trait for testing common descriptor list operations
+trait DescListTestTrait: PartialEq + std::fmt::Debug {
+    fn new(mem_type: MemType) -> Result<Self, NixlError> where Self: Sized;
+    fn add_desc(&mut self, addr: usize, len: usize, dev_id: u64);
+    #[allow(dead_code)]
+    fn len(&self) -> Result<usize, NixlError>;
+}
+
+impl<'a> DescListTestTrait for RegDescList<'a> {
+    fn new(mem_type: MemType) -> Result<Self, NixlError> {
+        RegDescList::new(mem_type)
+    }
+
+    fn add_desc(&mut self, addr: usize, len: usize, dev_id: u64) {
+        RegDescList::add_desc(self, addr, len, dev_id)
+    }
+
+    fn len(&self) -> Result<usize, NixlError> {
+        RegDescList::len(self)
+    }
+}
+
+impl<'a> DescListTestTrait for XferDescList<'a> {
+    fn new(mem_type: MemType) -> Result<Self, NixlError> {
+        XferDescList::new(mem_type)
+    }
+
+    fn add_desc(&mut self, addr: usize, len: usize, dev_id: u64) {
+        XferDescList::add_desc(self, addr, len, dev_id)
+    }
+
+    fn len(&self) -> Result<usize, NixlError> {
+        XferDescList::len(self)
+    }
+}
 
 fn create_storage_list(agent: &Agent, opt_args: &OptArgs, size: usize) -> Vec<SystemStorage> {
     let mut storage_list = Vec::new();
@@ -73,24 +122,103 @@ fn create_dlist<'a>(storage_list: &'a mut Vec<SystemStorage>) -> Result<XferDesc
     Ok(dlist)
 }
 
-fn exchange_metadata(agent1: &Agent, agent2: &Agent) -> Result<(), NixlError> {
-    let metadata1 = agent1.get_local_md().expect("Failed to get local metadata");
-    let metadata2 = agent2.get_local_md().expect("Failed to get local metadata");
-    agent1.load_remote_md(&metadata2).expect("Failed to load remote metadata");
-    agent2.load_remote_md(&metadata1).expect("Failed to load remote metadata");
-    Ok(())
+fn nvtx_plugin_missing(test_name: &str) -> bool {
+    let staged = env::var("NIXL_PLUGIN_DIR")
+        .is_ok_and(|dir| std::path::Path::new(&dir).join("libtrace_backend_nvtx.so").is_file());
+    if !staged {
+        eprintln!("skipping {test_name}: libtrace_backend_nvtx.so is not in NIXL_PLUGIN_DIR");
+    }
+    !staged
 }
 
-// Helper function to find a plugin by name
-fn find_plugin(plugins: &StringList, name: &str) -> Result<String, NixlError> {
-    plugins
-        .iter()
-        .filter_map(Result::ok)
-        .find(|&plugin| plugin == name)
-        .map(ToString::to_string)
-        .or_else(|| plugins.get(0).ok().map(ToString::to_string))
-        .ok_or(NixlError::InvalidParam)
+fn with_write_request(prepped: bool, test: impl FnOnce(&Agent, &XferRequest, &OptArgs)) {
+    with_write_request_under(prepped, b"", test);
 }
+
+fn with_write_request_under(
+    prepped: bool,
+    trace_context: &[u8],
+    test: impl FnOnce(&Agent, &XferRequest, &OptArgs),
+) {
+    let (agent1, opt_args) = create_agent_with_backend("agent1").expect("Failed to create agent");
+    let (agent2, opt_args_remote) = create_agent_with_backend("agent2").expect("Failed to create agent");
+    let mut creation_args = OptArgs::new().expect("Failed to create OptArgs");
+    creation_args.set_trace_context(trace_context).expect("Failed to set the trace context");
+    let creation = if trace_context.is_empty() { None } else { Some(&creation_args) };
+
+    let mut storage_list = create_storage_list(&agent1, &opt_args, 1);
+    let mut remote_storage_list = create_storage_list(&agent2, &opt_args_remote, 1);
+
+    {
+        let local_dlist = create_dlist(&mut storage_list).expect("Failed to create descriptor list");
+        let remote_dlist = create_dlist(&mut remote_storage_list).expect("Failed to create descriptor list");
+
+        exchange_metadata(&agent1, &agent2).expect("Failed to exchange metadata");
+
+        if prepped {
+            let local_handle = agent1.prepare_xfer_dlist("", &local_dlist, Some(&opt_args))
+                .expect("Failed to prepare local descriptor list");
+            let remote_handle = agent1.prepare_xfer_dlist("agent2", &remote_dlist, Some(&opt_args))
+                .expect("Failed to prepare remote descriptor list");
+            let xfer_req = agent1.make_xfer_req(
+                XferOp::Write,
+                &local_handle,
+                &[0],
+                &remote_handle,
+                &[0],
+                creation.or(Some(&opt_args))
+            ).expect("Failed to make transfer request");
+            test(&agent1, &xfer_req, &opt_args);
+        } else {
+            let xfer_req = agent1.create_xfer_req(
+                XferOp::Write,
+                &local_dlist,
+                &remote_dlist,
+                "agent2",
+                creation
+            ).expect("Failed to create transfer request");
+            test(&agent1, &xfer_req, &opt_args);
+        }
+    }
+}
+
+fn post_to_completion(agent: &Agent, xfer_req: &XferRequest, opt_args: &OptArgs) {
+    let result = agent.post_xfer_req(xfer_req, Some(opt_args));
+    assert!(result.is_ok(), "post_xfer_req failed with error: {:?}", result.err());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match agent.get_xfer_status(xfer_req) {
+            Ok(XferStatus::Success) => break,
+            Ok(XferStatus::InProgress) => {
+                assert!(Instant::now() < deadline, "Timed out waiting for the transfer to complete");
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(e) => panic!("Failed to get transfer status: {:?}", e),
+        }
+    }
+}
+
+fn trace_info(xfer_req: &XferRequest) -> XferTraceInfo {
+    xfer_req
+        .get_trace_info()
+        .expect("get_trace_info failed")
+        .expect("Transfer request has no trace identity")
+}
+
+fn split_traceparent(traceparent: &str) -> (&str, &str, &str) {
+    let is_hex = |field: &str, len: usize| {
+        field.len() == len && field.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    match traceparent.split('-').collect::<Vec<_>>()[..] {
+        ["00", trace_id, span_id, flags]
+            if is_hex(trace_id, 32) && is_hex(span_id, 16) && is_hex(flags, 2) =>
+        {
+            (trace_id, span_id, flags)
+        }
+        _ => panic!("Malformed traceparent: {traceparent:?}"),
+    }
+}
+
 
 /// Helper function to create and initialize a POSIX backend with optional arguments
 /// Returns (backend, opt_args) if POSIX is available, or None if not available
@@ -124,6 +252,23 @@ fn create_posix_backend(agent: &Agent) -> Option<(Backend, OptArgs)> {
         .expect("Failed to add backend");
 
     Some((backend, opt_args))
+}
+
+#[test]
+fn create_agent_with_custom_config() {
+    // Ensure we can construct with non-default config
+    let cfg = AgentConfig {
+        enable_listen_thread: true,
+        listen_port: 0,
+        capture_telemetry: false,
+        ..Default::default()
+    };
+
+    let agent = Agent::new_configured("cfg_agent", &cfg)
+        .expect("Failed to create configured agent");
+
+    // basic sanity: can query available plugins
+    let _plugins = agent.get_available_plugins().expect("Failed to get plugins");
 }
 
 #[test]
@@ -185,9 +330,9 @@ fn test_params_iteration() {
 
     println!("Parameters:");
     if !params.is_empty().unwrap() {
-        for param in params.iter().unwrap() {
-            let param = param.unwrap();
-            println!("  {} = {}", param.key, param.value);
+        for result in params.iter().unwrap() {
+            let (key, value) = result.unwrap();
+            println!("  {} = {}", key, value);
         }
     } else {
         println!("  (empty)");
@@ -201,6 +346,58 @@ fn test_params_iteration() {
     } else {
         println!("  (empty)");
     }
+}
+
+#[test]
+fn test_params_from_iter() {
+    use std::collections::HashMap;
+
+    let map = HashMap::from([
+        ("key1", "value1"),
+        ("key2", "value2"),
+        ("key3", "value3"),
+    ]);
+
+    let params = Params::from(&map).expect("Failed to create params from iterator");
+
+    assert!(!params.is_empty().unwrap(), "Params should not be empty");
+
+    let mut found_keys = HashMap::new();
+    for result in params.iter().unwrap() {
+        let (key, value) = result.unwrap();
+        found_keys.insert(key.to_string(), value.to_string());
+    }
+
+    assert_eq!(found_keys.len(), 3, "Should have 3 key-value pairs");
+    assert_eq!(found_keys.get("key1"), Some(&"value1".to_string()));
+    assert_eq!(found_keys.get("key2"), Some(&"value2".to_string()));
+    assert_eq!(found_keys.get("key3"), Some(&"value3".to_string()));
+}
+
+#[test]
+fn test_params_clone() {
+    let agent = Agent::new("test_agent").expect("Failed to create agent");
+    let (_mems, original_params) = agent
+        .get_plugin_params("UCX")
+        .expect("Failed to get plugin params");
+
+    let copied_params = original_params.clone()
+        .expect("Failed to copy params");
+
+    assert_eq!(
+        original_params.is_empty().unwrap(),
+        copied_params.is_empty().unwrap(),
+        "Copied params should have same empty state"
+    );
+
+    let mut original_map = std::collections::HashMap::new();
+    for result in original_params.iter().unwrap() {
+        let (key, value) = result.unwrap();
+        original_map.insert(key.to_string(), value.to_string());
+    }
+
+    let copied_map = HashMap::from(copied_params.iter().unwrap());
+    assert_eq!(original_map, copied_map, "Copied params should match original");
 }
 
 // #[test]
@@ -247,8 +444,8 @@ fn test_get_backend_params() -> Result<(), NixlError> {
 
     // Print parameters using iterator
     let param_iter = backend_params.iter()?;
-    for param in param_iter.flatten() {
-        println!("Backend param: {} = {}", param.key, param.value);
+    for (key, value) in param_iter.flatten() {
+        println!("Backend param: {} = {}", key, value);
     }
 
     // Print memory types
@@ -264,18 +461,18 @@ fn test_xfer_dlist() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
 
     // Add some descriptors
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.add_desc(0x2000, 0x200, 1).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.add_desc(0x2000, 0x200, 1);
 
     // Check length
     assert_eq!(dlist.len().unwrap(), 2);
 
     // Clear list
-    dlist.clear().unwrap();
+    dlist.clear();
     assert_eq!(dlist.len().unwrap(), 0);
 
     // Resize list
-    dlist.resize(5).unwrap();
+    dlist.resize(5);
 }
 
 #[test]
@@ -283,18 +480,18 @@ fn test_reg_dlist() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
 
     // Add some descriptors
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.add_desc(0x2000, 0x200, 1).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.add_desc(0x2000, 0x200, 1);
 
     // Check length
     assert_eq!(dlist.len().unwrap(), 2);
 
     // Clear list
-    dlist.clear().unwrap();
+    dlist.clear();
     assert_eq!(dlist.len().unwrap(), 0);
 
     // Resize list
-    dlist.resize(5).unwrap();
+    dlist.resize(5);
 }
 
 #[test]
@@ -330,11 +527,11 @@ fn test_multiple_storage_descriptors() {
 
 #[test]
 fn test_memory_registration() {
-    let agent = Agent::new("test_agent").unwrap();
+    let (agent, opt_args) = create_agent_with_backend("test_agent").unwrap();
     let mut storage = SystemStorage::new(1024).unwrap();
 
     // Register memory
-    storage.register(&agent, None).unwrap();
+    storage.register(&agent, Some(&opt_args)).unwrap();
 
     // Verify we can still access the memory
     storage.memset(0xAA);
@@ -343,29 +540,29 @@ fn test_memory_registration() {
 
 #[test]
 fn test_registration_handle_drop() {
-    let agent = Agent::new("test_agent").unwrap();
+    let (agent, opt_args) = create_agent_with_backend("test_agent").unwrap();
     let mut storage = SystemStorage::new(1024).unwrap();
 
     // Register memory
-    storage.register(&agent, None).unwrap();
+    storage.register(&agent, Some(&opt_args)).unwrap();
 
     // Drop the storage, which should trigger deregistration
     drop(storage);
 
     // Create new storage to verify we can register again
     let mut new_storage = SystemStorage::new(1024).unwrap();
-    new_storage.register(&agent, None).unwrap();
+    new_storage.register(&agent, Some(&opt_args)).unwrap();
 }
 
 #[test]
 fn test_multiple_registrations() {
-    let agent = Agent::new("test_agent").unwrap();
+    let (agent, opt_args) = create_agent_with_backend("test_agent").unwrap();
     let mut storage1 = SystemStorage::new(1024).unwrap();
     let mut storage2 = SystemStorage::new(2048).unwrap();
 
     // Register both storages
-    storage1.register(&agent, None).unwrap();
-    storage2.register(&agent, None).unwrap();
+    storage1.register(&agent, Some(&opt_args)).unwrap();
+    storage2.register(&agent, Some(&opt_args)).unwrap();
 
     // Verify we can still access both memories
     storage1.memset(0xAA);
@@ -390,6 +587,20 @@ fn test_make_connection_success() {
         result.is_ok(),
         "Expected Ok got: {:?}",
         result
+    );
+}
+
+/// The payload is a blob, not a C string, so embedded zero bytes must survive.
+#[test]
+fn test_opt_args_custom_param_round_trip() {
+    let mut opt_args = OptArgs::new().expect("Failed to create opt args");
+    assert!(opt_args.get_custom_param().expect("Failed to get custom param").is_empty());
+
+    let param = [0x01u8, 0x00, 0x02, 0x00, 0x03];
+    opt_args.set_custom_param(&param).expect("Failed to set custom param");
+    assert_eq!(
+        opt_args.get_custom_param().expect("Failed to get custom param"),
+        param
     );
 }
 
@@ -597,23 +808,57 @@ fn test_etcd_metadata_exchange() -> Result<(), NixlError> {
     let plugins = agent1.get_available_plugins()?;
     let plugin_name = find_plugin(&plugins, "UCX")?;
     let (_mems, params) = agent1.get_plugin_params(&plugin_name)?;
-    let backend = agent1.create_backend(&plugin_name, &params)?;
+    let backend1 = agent1.create_backend(&plugin_name, &params)?;
+
+    // Backend on agent2 too
+    let (_mems2, params2) = agent2.get_plugin_params(&plugin_name)?;
+    let backend2 = agent2.create_backend(&plugin_name, &params2)?;
+
 
     // Create OptArgs with backend
     let mut opt_args = OptArgs::new()?;
-    opt_args.add_backend(&backend)?;
+    opt_args.add_backend(&backend1)?;
+    let mut opt_args2 = OptArgs::new()?;
+    opt_args2.add_backend(&backend2)?;
 
     // Send agent1's metadata to etcd
     agent1.send_local_md(Some(&opt_args))?;
     println!("Successfully sent agent1 metadata to etcd");
 
     // Fetch agent1's metadata from etcd with agent2
-    agent2.fetch_remote_md("EtcdAgent1", Some(&opt_args))?;
+    agent2.fetch_remote_md("EtcdAgent1", Some(&opt_args2))?;
     println!("Successfully fetched agent1 metadata from etcd");
+
+    let poll_timeout = Duration::from_secs(10);
+    let poll_interval = Duration::from_millis(100);
+    let metadata_visible_start = Instant::now();
+    loop {
+        if agent2.check_remote_metadata("EtcdAgent1", None) {
+            break;
+        }
+        if metadata_visible_start.elapsed() >= poll_timeout {
+            panic!("Timed out waiting for EtcdAgent1 metadata to become visible");
+        }
+        thread::sleep(poll_interval);
+    }
 
     // Invalidate agent1's metadata in etcd
     agent1.invalidate_local_md(Some(&opt_args))?;
     println!("Successfully invalidated agent1 metadata in etcd");
+
+    let local_invalidate_start = Instant::now();
+    loop {
+        if !agent2.check_remote_metadata("EtcdAgent1", None) {
+            break;
+        }
+        if local_invalidate_start.elapsed() >= poll_timeout {
+            panic!("Timed out waiting for EtcdAgent1 metadata invalidation in etcd");
+        }
+        thread::sleep(poll_interval);
+    }
+
+    agent2.invalidate_remote_md("EtcdAgent1")?;
+    println!("Successfully invalidated agent2 cached remote metadata");
 
     Ok(())
 }
@@ -723,8 +968,7 @@ fn test_check_remote_metadata() {
             unsafe { storage.as_ptr() } as usize,
             storage.size(),
             storage.device_id(),
-        )
-        .expect("Failed to add descriptor");
+        );
 
     // Update metadata after registration
     let metadata = agent2
@@ -741,8 +985,7 @@ fn test_check_remote_metadata() {
     let mut invalid_desc_list =
         XferDescList::new(mem_type).expect("Failed to create invalid desc list");
     invalid_desc_list
-        .add_desc(0xdeadbeef, 1024, 0)
-        .expect("Failed to add invalid descriptor");
+        .add_desc(0xdeadbeef, 1024, 0);
 
     // Check with invalid descriptor list - should return false
     assert!(!agent1.check_remote_metadata("agent2", Some(&invalid_desc_list)));
@@ -771,7 +1014,7 @@ fn test_xfer_desc_list_get_type() {
 #[test]
 fn test_xfer_desc_list_get_type_after_add() {
     let mut dlist = XferDescList::new(MemType::Block).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert_eq!(dlist.get_type().unwrap(), MemType::Block);
 }
 
@@ -779,15 +1022,15 @@ fn test_xfer_desc_list_get_type_after_add() {
 fn test_xfer_desc_list_desc_count_basic() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
     assert_eq!(dlist.desc_count().unwrap(), 0);
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert_eq!(dlist.desc_count().unwrap(), 1);
 }
 
 #[test]
 fn test_xfer_desc_list_desc_count_after_clear() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.clear().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.clear();
     assert_eq!(dlist.desc_count().unwrap(), 0);
 }
 
@@ -800,29 +1043,29 @@ fn test_xfer_desc_list_is_empty_true() {
 #[test]
 fn test_xfer_desc_list_is_empty_false() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(!dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_xfer_desc_list_trim_basic() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.trim().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.trim();
     assert!(dlist.desc_count().unwrap() <= 1);
 }
 
 #[test]
 fn test_xfer_desc_list_trim_empty() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    assert!(dlist.trim().is_ok());
+    dlist.trim();
     assert!(dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_xfer_desc_list_rem_desc_basic() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(dlist.rem_desc(0).is_ok());
     assert!(dlist.is_empty().unwrap());
 }
@@ -836,15 +1079,15 @@ fn test_xfer_desc_list_rem_desc_out_of_bounds() {
 #[test]
 fn test_xfer_desc_list_clear_basic() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.clear().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.clear();
     assert!(dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_xfer_desc_list_clear_empty() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    assert!(dlist.clear().is_ok());
+    dlist.clear();
     assert!(dlist.is_empty().unwrap());
 }
 
@@ -857,7 +1100,7 @@ fn test_xfer_desc_list_print_basic() {
 #[test]
 fn test_xfer_desc_list_print_after_add() {
     let mut dlist = XferDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(dlist.print().is_ok());
 }
 
@@ -878,7 +1121,7 @@ fn test_reg_desc_list_get_type() {
 #[test]
 fn test_reg_desc_list_get_type_after_add() {
     let mut dlist = RegDescList::new(MemType::Block).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert_eq!(dlist.get_type().unwrap(), MemType::Block);
 }
 
@@ -886,15 +1129,15 @@ fn test_reg_desc_list_get_type_after_add() {
 fn test_reg_desc_list_desc_count_basic() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
     assert_eq!(dlist.desc_count().unwrap(), 0);
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert_eq!(dlist.desc_count().unwrap(), 1);
 }
 
 #[test]
 fn test_reg_desc_list_desc_count_after_clear() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.clear().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.clear();
     assert_eq!(dlist.desc_count().unwrap(), 0);
 }
 
@@ -907,29 +1150,29 @@ fn test_reg_desc_list_is_empty_true() {
 #[test]
 fn test_reg_desc_list_is_empty_false() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(!dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_reg_desc_list_trim_basic() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.trim().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.trim();
     assert!(dlist.desc_count().unwrap() <= 1);
 }
 
 #[test]
 fn test_reg_desc_list_trim_empty() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    assert!(dlist.trim().is_ok());
+    dlist.trim();
     assert!(dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_reg_desc_list_rem_desc_basic() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(dlist.rem_desc(0).is_ok());
     assert!(dlist.is_empty().unwrap());
 }
@@ -943,15 +1186,15 @@ fn test_reg_desc_list_rem_desc_out_of_bounds() {
 #[test]
 fn test_reg_desc_list_clear_basic() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
-    dlist.clear().unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
+    dlist.clear();
     assert!(dlist.is_empty().unwrap());
 }
 
 #[test]
 fn test_reg_desc_list_clear_empty() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    assert!(dlist.clear().is_ok());
+    dlist.clear();
     assert!(dlist.is_empty().unwrap());
 }
 
@@ -964,7 +1207,7 @@ fn test_reg_desc_list_print_basic() {
 #[test]
 fn test_reg_desc_list_print_after_add() {
     let mut dlist = RegDescList::new(MemType::Dram).unwrap();
-    dlist.add_desc(0x1000, 0x100, 0).unwrap();
+    dlist.add_desc(0x1000, 0x100, 0);
     assert!(dlist.print().is_ok());
 }
 
@@ -1021,15 +1264,13 @@ fn test_query_mem_with_files() {
         RegDescList::new(MemType::File).expect("Failed to create descriptor list");
 
     // Add blob descriptors with filenames as metadata
-    for (i, file_path) in file_paths.iter().enumerate() {
-        descs
-            .add_desc_with_meta(
-                DESCRIPTOR_ADDR,
-                DESCRIPTOR_SIZE,
-                DESCRIPTOR_DEV_ID,
-                file_path.to_string_lossy().as_bytes(),
-            )
-            .expect(&format!("Failed to add descriptor for file {}", i + 1));
+    for file_path in &file_paths {
+        descs.add_desc_with_meta(
+            DESCRIPTOR_ADDR,
+            DESCRIPTOR_SIZE,
+            DESCRIPTOR_DEV_ID,
+            file_path.to_string_lossy().as_bytes(),
+        );
     }
 
     // Query memory
@@ -1062,13 +1303,13 @@ fn test_query_mem_with_files() {
         if response.has_value().unwrap() {
             if let Some(params) = response.get_params().unwrap() {
                 println!("Parameters for response {}:", i);
-                for param in params.iter().unwrap() {
-                    let param = param.unwrap();
-                    println!("  {} = {}", param.key, param.value);
+                for result in params.iter().unwrap() {
+                    let (key, value) = result.unwrap();
+                    println!("  {} = {}", key, value);
                     // POSIX backend returns mtime and mode parameters
-                    if param.key == "mtime" || param.key == "mode" {
+                    if key == "mtime" || key == "mode" {
                         assert!(
-                            !param.value.is_empty(),
+                            !value.is_empty(),
                             "Parameter value should not be empty"
                         );
                     }
@@ -1147,11 +1388,12 @@ fn test_prep_xfer_dlist_invalid_agent() {
         let result = agent.prepare_xfer_dlist("invalid_agent", &dlist, None);
 
         assert!(
-            result.is_err_and(|e| matches!(e, NixlError::BackendError)),
-            "Expected InvalidParam for invalid agent name"
+            result.is_err_and(|e| matches!(e, NixlError::NotFound)),
+            "Expected NotFound for invalid agent name"
         );
     }
 }
+
 
 // Tests for make_xfer_req API
 #[test]
@@ -1229,7 +1471,7 @@ fn test_make_xfer_req_invalid_indices() {
             &invalid_indices,    // Out-of-bounds remote index
             None
         );
-        assert!(result.is_err_and(|e| matches!(e, NixlError::BackendError)), "Expected InvalidParam for out-of-bounds indices");
+        assert!(result.is_err_and(|e| matches!(e, NixlError::InvalidParam)), "Expected InvalidParam for out-of-bounds indices");
     }
 }
 
@@ -1242,8 +1484,7 @@ fn test_get_local_partial_md_success() {
     // Create a registration descriptor list
     let mut reg_descs = RegDescList::new(MemType::Dram)
         .expect("Failed to create registration descriptor list");
-    reg_descs.add_desc(0x1000, 0x100, 0)
-        .expect("Failed to add descriptor");
+    reg_descs.add_desc(0x1000, 0x100, 0);
     // Get local partial metadata
     let result = agent.get_local_partial_md(&reg_descs, Some(&opt_args));
     // Should succeed and return metadata
@@ -1253,10 +1494,9 @@ fn test_get_local_partial_md_success() {
             println!("Partial metadata size: {}", metadata.len());
         }
         Err(e) => {
-            // May fail if no partial metadata exists yet, which is acceptable
             assert!(
-                matches!(e, NixlError::BackendError) || matches!(e, NixlError::InvalidParam),
-                "Expected BackendError or InvalidParam, got: {:?}", e
+                matches!(e, NixlError::NotFound),
+                "Expected NotFound, got: {:?}", e
             );
         }
     }
@@ -1350,4 +1590,985 @@ fn test_query_xfer_backend_invalid_request() {
         );
         assert!(xfer_req_result.is_err(), "Transfer request creation should fail for non-existent agent");
  }
+}
+
+// Tests for get_xfer_telemetry API
+#[test]
+fn test_get_xfer_telemetry_success() {
+    let env_guard = EnvGuard::new(["NIXL_TELEMETRY_ENABLE", "NIXL_TELEMETRY_DIR"]);
+    let _telemetry_dir = enable_telemetry_with_temp_dir(&env_guard, "success");
+
+    let (agent1, opt_args) = create_agent_with_backend("agent1").expect("Failed to create agent");
+    let (agent2, opt_args_remote) = create_agent_with_backend("agent2").expect("Failed to create agent");
+
+    let mut storage_list = create_storage_list(&agent1, &opt_args, 1);
+    let mut remote_storage_list = create_storage_list(&agent2, &opt_args_remote, 1);
+
+    {
+        let local_dlist = create_dlist(&mut storage_list).expect("Failed to create descriptor list");
+        let remote_dlist = create_dlist(&mut remote_storage_list).expect("Failed to create descriptor list");
+
+        exchange_metadata(&agent1, &agent2).expect("Failed to exchange metadata");
+
+        let xfer_req = agent1.create_xfer_req(
+            XferOp::Write,
+            &local_dlist,
+            &remote_dlist,
+            "agent2",
+            None
+        ).expect("Failed to create transfer request");
+
+        let result = agent1.post_xfer_req(&xfer_req, Some(&opt_args));
+        assert!(result.is_ok(), "post_xfer_req failed with error: {:?}", result.err());
+
+        // Wait for transfer to complete
+        loop {
+            match agent1.get_xfer_status(&xfer_req) {
+                Ok(XferStatus::Success) => break,
+                Ok(XferStatus::InProgress) => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => panic!("Failed to get transfer status: {:?}", e),
+            }
+        }
+
+        let telemetry_result = xfer_req.get_telemetry();
+        assert!(telemetry_result.is_ok(), "get_xfer_telemetry failed with error: {:?}", telemetry_result.err());
+
+        let telemetry = telemetry_result.unwrap();
+        assert!(telemetry.start_time_us > 0, "Start time should be greater than 0");
+        assert!(telemetry.total_bytes > 0, "Total bytes should be greater than 0");
+        assert!(telemetry.desc_count > 0, "Descriptor count should be greater than 0");
+
+        // Test convenience methods
+        let start_time = telemetry.start_time();
+        assert!(start_time.as_micros() == telemetry.start_time_us as u128);
+
+        let post_duration = telemetry.post_duration();
+        assert!(post_duration.as_micros() == telemetry.post_duration_us as u128);
+
+        let xfer_duration = telemetry.xfer_duration();
+        assert!(xfer_duration.as_micros() == telemetry.xfer_duration_us as u128);
+
+        let total_duration = telemetry.total_duration();
+        assert!(total_duration.as_micros() == (telemetry.post_duration_us + telemetry.xfer_duration_us) as u128);
+
+        // Test transfer rate calculation
+        let rate = telemetry.transfer_rate_bps();
+        if telemetry.xfer_duration_us > 0 {
+            assert!(rate > 0.0, "Transfer rate should be positive when transfer duration > 0");
+        }
+
+        println!("Telemetry data: {:?}", telemetry);
+        println!("Transfer rate: {:.2} MB/s", rate / 1_000_000.0);
+    }
+}
+
+#[test]
+fn test_get_xfer_telemetry_from_request() {
+    let env_guard = EnvGuard::new(["NIXL_TELEMETRY_ENABLE", "NIXL_TELEMETRY_DIR"]);
+    let _telemetry_dir = enable_telemetry_with_temp_dir(&env_guard, "from-request");
+
+    let (agent1, opt_args) = create_agent_with_backend("agent1").expect("Failed to create agent");
+    let (agent2, opt_args_remote) = create_agent_with_backend("agent2").expect("Failed to create agent");
+
+    let mut storage_list = create_storage_list(&agent1, &opt_args, 1);
+    let mut remote_storage_list = create_storage_list(&agent2, &opt_args_remote, 1);
+
+    {
+        let local_dlist = create_dlist(&mut storage_list).expect("Failed to create descriptor list");
+        let remote_dlist = create_dlist(&mut remote_storage_list).expect("Failed to create descriptor list");
+
+        exchange_metadata(&agent1, &agent2).expect("Failed to exchange metadata");
+
+        let xfer_req = agent1.create_xfer_req(
+            XferOp::Write,
+            &local_dlist,
+            &remote_dlist,
+            "agent2",
+            None
+        ).expect("Failed to create transfer request");
+
+        let result = agent1.post_xfer_req(&xfer_req, Some(&opt_args));
+        assert!(result.is_ok(), "post_xfer_req failed with error: {:?}", result.err());
+
+        // Wait for transfer to complete
+        loop {
+            match agent1.get_xfer_status(&xfer_req) {
+                Ok(XferStatus::Success) => break,
+                Ok(XferStatus::InProgress) => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => panic!("Failed to get transfer status: {:?}", e),
+            }
+        }
+
+        let telemetry_result = xfer_req.get_telemetry();
+        assert!(telemetry_result.is_ok(), "get_telemetry from request failed with error: {:?}", telemetry_result.err());
+
+        let telemetry = telemetry_result.unwrap();
+        assert!(telemetry.start_time_us > 0, "Start time should be greater than 0");
+        assert!(telemetry.total_bytes > 0, "Total bytes should be greater than 0");
+        assert!(telemetry.desc_count > 0, "Descriptor count should be greater than 0");
+
+        println!("Telemetry data from request: {:?}", telemetry);
+    }
+}
+
+#[test]
+fn test_get_xfer_telemetry_without_telemetry_enabled() {
+    let env_guard = EnvGuard::new(["NIXL_TELEMETRY_ENABLE", "NIXL_TELEMETRY_DIR"]);
+    env_guard.remove("NIXL_TELEMETRY_ENABLE");
+    env_guard.remove("NIXL_TELEMETRY_DIR");
+
+    let (agent1, opt_args) = create_agent_with_backend("agent1").expect("Failed to create agent");
+    let (agent2, opt_args_remote) = create_agent_with_backend("agent2").expect("Failed to create agent");
+
+    // Create descriptor lists
+    let mut storage_list = create_storage_list(&agent1, &opt_args, 1);
+    let mut remote_storage_list = create_storage_list(&agent2, &opt_args_remote, 1);
+
+    {
+        let local_dlist = create_dlist(&mut storage_list).expect("Failed to create descriptor list");
+        let remote_dlist = create_dlist(&mut remote_storage_list).expect("Failed to create descriptor list");
+
+        exchange_metadata(&agent1, &agent2).expect("Failed to exchange metadata");
+
+        let xfer_req = agent1.create_xfer_req(
+            XferOp::Write,
+            &local_dlist,
+            &remote_dlist,
+            "agent2",
+            None
+        ).expect("Failed to create transfer request");
+
+        let result = agent1.post_xfer_req(&xfer_req, Some(&opt_args));
+        assert!(result.is_ok(), "post_xfer_req failed with error: {:?}", result.err());
+
+        // Wait for transfer to complete
+        loop {
+            match agent1.get_xfer_status(&xfer_req) {
+                Ok(XferStatus::Success) => break,
+                Ok(XferStatus::InProgress) => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => panic!("Failed to get transfer status: {:?}", e),
+            }
+        }
+
+        // Try to get telemetry data - should fail with NoTelemetry
+        let telemetry_result = xfer_req.get_telemetry();
+        assert!(telemetry_result.is_err(), "get_xfer_telemetry should fail when telemetry is disabled");
+
+        match telemetry_result.err().unwrap() {
+            NixlError::NoTelemetry => {
+                println!("Correctly received NoTelemetry error");
+            }
+            other => panic!("Expected NoTelemetry error, got: {:?}", other),
+        }
+    }
+}
+
+#[test]
+fn test_get_xfer_telemetry_before_posting() {
+    // Configure a real sink so telemetry is actually active; this test must
+    // fail because the transfer was not posted, not because telemetry is off.
+    let env_guard = EnvGuard::new(["NIXL_TELEMETRY_ENABLE", "NIXL_TELEMETRY_DIR"]);
+    let _telemetry_dir = enable_telemetry_with_temp_dir(&env_guard, "before-posting");
+
+    let (agent1, opt_args) = create_agent_with_backend("agent1").expect("Failed to create agent");
+    let (agent2, opt_args_remote) = create_agent_with_backend("agent2").expect("Failed to create agent");
+
+    // Create descriptor lists
+    let mut storage_list = create_storage_list(&agent1, &opt_args, 1);
+    let mut remote_storage_list = create_storage_list(&agent2, &opt_args_remote, 1);
+
+    {
+        let local_dlist = create_dlist(&mut storage_list).expect("Failed to create descriptor list");
+        let remote_dlist = create_dlist(&mut remote_storage_list).expect("Failed to create descriptor list");
+
+        exchange_metadata(&agent1, &agent2).expect("Failed to exchange metadata");
+
+        // Create transfer request
+        let xfer_req = agent1.create_xfer_req(
+            XferOp::Write,
+            &local_dlist,
+            &remote_dlist,
+            "agent2",
+            None
+        ).expect("Failed to create transfer request");
+
+        // Telemetry is active, so this must fail for the "not posted" reason:
+        // getXferTelemetry returns NIXL_ERR_NOT_POSTED, which the binding
+        // surfaces as BackendError.
+        let telemetry_result = xfer_req.get_telemetry();
+        assert!(telemetry_result.is_err(), "get_xfer_telemetry should fail before transfer is posted");
+        let error = telemetry_result.err().unwrap();
+        match error {
+            NixlError::BackendError => {
+                println!("Got expected error before posting: {:?}", error);
+            }
+            other => panic!("Expected BackendError (transfer not posted), got: {:?}", other),
+        }
+
+        println!("Successfully tested telemetry before posting - got expected error");
+    }
+}
+
+#[test]
+fn test_get_xfer_trace_info_without_tracing() {
+    let env_guard = EnvGuard::new(["NIXL_TRACE_BACKENDS"]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "");
+
+    with_write_request(false, |agent, xfer_req, opt_args| {
+        assert_eq!(xfer_req.get_trace_info().expect("get_trace_info failed"), None);
+        post_to_completion(agent, xfer_req, opt_args);
+        assert_eq!(xfer_req.get_trace_info().expect("get_trace_info failed"), None);
+    });
+}
+
+#[test]
+fn test_get_xfer_trace_info_counts_posts() {
+    if nvtx_plugin_missing("test_get_xfer_trace_info_counts_posts") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "1");
+
+    with_write_request(false, |agent, xfer_req, opt_args| {
+        let before = trace_info(xfer_req);
+        assert_ne!(before.request_id, 0);
+        assert_eq!(before.execution, 0);
+
+        for execution in 1..=2 {
+            post_to_completion(agent, xfer_req, opt_args);
+            let after = trace_info(xfer_req);
+            assert_eq!((after.request_id, after.execution), (before.request_id, execution));
+        }
+    });
+}
+
+#[test]
+fn test_get_xfer_trace_info_unsampled_request_has_none() {
+    if nvtx_plugin_missing("test_get_xfer_trace_info_unsampled_request_has_none") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "0");
+
+    with_write_request(false, |agent, xfer_req, opt_args| {
+        assert_eq!(xfer_req.get_trace_info().expect("get_trace_info failed"), None);
+        post_to_completion(agent, xfer_req, opt_args);
+        assert_eq!(xfer_req.get_trace_info().expect("get_trace_info failed"), None);
+    });
+}
+
+#[test]
+fn test_get_xfer_trace_info_prepped_request() {
+    if nvtx_plugin_missing("test_get_xfer_trace_info_prepped_request") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "1");
+
+    with_write_request(true, |agent, xfer_req, opt_args| {
+        let before = trace_info(xfer_req);
+        assert_ne!(before.request_id, 0);
+        assert_eq!(before.execution, 0);
+
+        post_to_completion(agent, xfer_req, opt_args);
+        let after = trace_info(xfer_req);
+        assert_eq!((after.request_id, after.execution), (before.request_id, 1));
+    });
+}
+
+#[test]
+fn test_get_xfer_trace_info_sampled_posts_differ() {
+    if nvtx_plugin_missing("test_get_xfer_trace_info_sampled_posts_differ") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "1");
+
+    with_write_request(false, |agent, xfer_req, opt_args| {
+        post_to_completion(agent, xfer_req, opt_args);
+        let first = trace_info(xfer_req);
+        post_to_completion(agent, xfer_req, opt_args);
+        let second = trace_info(xfer_req);
+
+        let (first_trace_id, first_span_id, first_flags) = split_traceparent(&first.traceparent);
+        let (second_trace_id, second_span_id, second_flags) = split_traceparent(&second.traceparent);
+        assert_eq!((first_flags, second_flags), ("03", "03"));
+        assert_eq!(first_trace_id, second_trace_id);
+        assert_ne!(first_span_id, second_span_id);
+    });
+}
+
+const APPLICATION: &str = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+#[test]
+fn test_opt_args_trace_context_round_trips() {
+    let mut opt_args = OptArgs::new().expect("Failed to create OptArgs");
+    assert!(opt_args.get_trace_context().expect("get_trace_context failed").is_empty());
+    opt_args.set_trace_context(APPLICATION.as_bytes()).expect("set_trace_context failed");
+    assert_eq!(opt_args.get_trace_context().expect("get_trace_context failed"), APPLICATION.as_bytes());
+}
+
+#[test]
+fn test_opt_args_trace_baggage_round_trips() {
+    let mut opt_args = OptArgs::new().expect("Failed to create OptArgs");
+    assert!(opt_args.get_trace_baggage().expect("get_trace_baggage failed").is_empty());
+    opt_args.set_trace_baggage(b"tenant=a,job=7").expect("set_trace_baggage failed");
+    assert_eq!(opt_args.get_trace_baggage().expect("get_trace_baggage failed"), b"tenant=a,job=7");
+}
+
+#[test]
+fn test_supplied_trace_context_is_the_requests_parent() {
+    if nvtx_plugin_missing("test_supplied_trace_context_is_the_requests_parent") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "0");
+    let (application_trace_id, application_span_id, _) = split_traceparent(APPLICATION);
+
+    for prepped in [false, true] {
+        with_write_request_under(prepped, APPLICATION.as_bytes(), |_, xfer_req, _| {
+            let created = trace_info(xfer_req);
+            let (trace_id, span_id, flags) = split_traceparent(&created.traceparent);
+            assert_eq!(trace_id, application_trace_id);
+            assert_ne!(span_id, application_span_id);
+            assert_eq!(flags, "01");
+        });
+    }
+}
+
+#[test]
+fn test_supplied_post_trace_context_is_that_posts_parent() {
+    if nvtx_plugin_missing("test_supplied_post_trace_context_is_that_posts_parent") {
+        return;
+    }
+    let env_guard = EnvGuard::new([
+        "NIXL_TRACE_BACKENDS",
+        "NIXL_TRACE_NVTX_WITHOUT_PROFILER",
+        "NIXL_TRACE_SAMPLE_RATIO",
+    ]);
+    env_guard.set("NIXL_TRACE_BACKENDS", "nvtx");
+    env_guard.set("NIXL_TRACE_NVTX_WITHOUT_PROFILER", "1");
+    env_guard.set("NIXL_TRACE_SAMPLE_RATIO", "1");
+    let (application_trace_id, _, _) = split_traceparent(APPLICATION);
+
+    with_write_request(false, |agent, xfer_req, opt_args| {
+        let created = trace_info(xfer_req);
+        let mut with_context = OptArgs::new().expect("Failed to create OptArgs");
+        with_context.set_trace_context(APPLICATION.as_bytes()).expect("set_trace_context failed");
+        post_to_completion(agent, xfer_req, &with_context);
+        let joined = trace_info(xfer_req);
+        post_to_completion(agent, xfer_req, opt_args);
+        let own = trace_info(xfer_req);
+
+        assert_eq!(split_traceparent(&joined.traceparent).0, application_trace_id);
+        assert_eq!(split_traceparent(&own.traceparent).0, split_traceparent(&created.traceparent).0);
+        assert_ne!(split_traceparent(&own.traceparent).0, application_trace_id);
+    });
+}
+
+// Tests for equality operators on RegDescList and XferDescList
+
+#[test]
+fn test_desc_list_equality_empty() {
+    fn test_impl<T: DescListTestTrait>() {
+        let list1 = T::new(MemType::Dram).unwrap();
+        let list2 = T::new(MemType::Dram).unwrap();
+        assert_eq!(list1, list2);
+        assert!(!(list1 != list2));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+#[test]
+fn test_desc_list_equality_memory_types() {
+    fn test_impl<T: DescListTestTrait>() {
+        let list_dram = T::new(MemType::Dram).unwrap();
+        let list_vram = T::new(MemType::Vram).unwrap();
+        assert_ne!(list_dram, list_vram);
+        assert!(!(list_dram == list_vram));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+#[test]
+fn test_desc_list_equality_same_descriptors() {
+    fn test_impl<T: DescListTestTrait>() {
+        let mut list1 = T::new(MemType::Dram).unwrap();
+        let mut list2 = T::new(MemType::Dram).unwrap();
+
+        list1.add_desc(0x1000, 0x100, 0);
+        list1.add_desc(0x2000, 0x200, 1);
+
+        list2.add_desc(0x1000, 0x100, 0);
+        list2.add_desc(0x2000, 0x200, 1);
+
+        assert_eq!(list1, list2);
+        assert!(!(list1 != list2));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+#[test]
+fn test_desc_list_equality_different_descriptors() {
+    fn test_impl<T: DescListTestTrait>() {
+        let mut list1 = T::new(MemType::Dram).unwrap();
+        let mut list2 = T::new(MemType::Dram).unwrap();
+
+        list1.add_desc(0x1000, 0x100, 0);
+        list2.add_desc(0x2000, 0x200, 1);
+
+        assert_ne!(list1, list2);
+        assert!(!(list1 == list2));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+#[test]
+fn test_desc_list_equality_different_lengths() {
+    fn test_impl<T: DescListTestTrait>() {
+        let mut list1 = T::new(MemType::Dram).unwrap();
+        let list2 = T::new(MemType::Dram).unwrap();
+
+        list1.add_desc(0x1000, 0x100, 0);
+
+        assert_ne!(list1, list2);
+        assert!(!(list1 == list2));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+#[test]
+fn test_desc_list_equality_order_matters() {
+    fn test_impl<T: DescListTestTrait>() {
+        let mut list1 = T::new(MemType::Dram).unwrap();
+        let mut list2 = T::new(MemType::Dram).unwrap();
+
+        list1.add_desc(0x1000, 0x100, 0);
+        list1.add_desc(0x2000, 0x200, 1);
+
+        list2.add_desc(0x2000, 0x200, 1);
+        list2.add_desc(0x1000, 0x100, 0);
+
+        assert_ne!(list1, list2);
+        assert!(!(list1 == list2));
+    }
+
+    test_impl::<RegDescList>();
+    test_impl::<XferDescList>();
+}
+
+// RegDescList-specific test: metadata affects equality
+#[test]
+fn test_reg_desc_list_equality_metadata() {
+    let mut list1 = RegDescList::new(MemType::Dram).unwrap();
+    let mut list2 = RegDescList::new(MemType::Dram).unwrap();
+
+    list1.add_desc_with_meta(0x1000, 0x100, 0, b"metadata1");
+    list2.add_desc_with_meta(0x1000, 0x100, 0, b"metadata2");
+
+    assert_ne!(list1, list2);
+    assert!(!(list1 == list2));
+}
+
+// Tests for Index trait (immutable indexing)
+#[test]
+fn test_desc_list_immutable_index_access() {
+    macro_rules! test_impl {
+        ($list_type:ty, $mem_type:expr) => {{
+            let mut list = <$list_type>::new($mem_type).unwrap();
+            list.add_desc(0x1000, 0x100, 0);
+            list.add_desc(0x2000, 0x200, 1);
+
+            // Test indexing - direct field access
+            assert_eq!(list[0].addr, 0x1000);
+            assert_eq!(list[0].len, 0x100);
+            assert_eq!(list[0].dev_id, 0);
+
+            assert_eq!(list[1].addr, 0x2000);
+            assert_eq!(list[1].len, 0x200);
+            assert_eq!(list[1].dev_id, 1);
+        }};
+    }
+
+    test_impl!(RegDescList, MemType::Dram);
+    test_impl!(XferDescList, MemType::Vram);
+}
+
+// Test for IndexMut trait (mutable indexing)
+#[test]
+fn test_desc_list_mutable_index_modification() {
+    macro_rules! test_impl {
+        ($list_type:ty, $mem_type:expr, $new_addr:expr, $new_len:expr, $new_dev_id:expr) => {{
+            let mut list = <$list_type>::new($mem_type).unwrap();
+            list.add_desc(0x1000, 0x100, 0);
+            list.add_desc(0x2000, 0x200, 1);
+
+            // Mutate via index - direct field access
+            list[0].addr = $new_addr;
+            list[0].len = $new_len;
+            list[1].dev_id = $new_dev_id;
+
+            // Verify changes
+            assert_eq!(list[0].addr, $new_addr);
+            assert_eq!(list[0].len, $new_len);
+            assert_eq!(list[1].dev_id, $new_dev_id);
+
+            // Verify the list still has 2 elements
+            assert_eq!(list.len().unwrap(), 2);
+        }};
+    }
+
+    test_impl!(RegDescList, MemType::Dram, 0x3000, 0x300, 42);
+    test_impl!(XferDescList, MemType::Vram, 0x4000, 0x400, 99);
+}
+
+// Test out-of-bounds indexing panics (expected behavior)
+#[test]
+#[should_panic]
+fn test_desc_list_immutable_index_panics_on_out_of_bounds() {
+    let list = RegDescList::new(MemType::Dram).unwrap();
+    let _ = &list[0]; // Should panic - empty list
+}
+
+#[test]
+#[should_panic]
+fn test_desc_list_mutable_index_panics_on_out_of_bounds() {
+    let mut list = XferDescList::new(MemType::Dram).unwrap();
+    list.add_desc(0x1000, 0x100, 0);
+    list[5].addr = 0x9999; // Should panic - index 5 doesn't exist
+}
+
+// Tests for safe get() method
+#[test]
+fn test_desc_list_safe_get_method() {
+    // Test RegDescList
+    let mut reg_list = RegDescList::new(MemType::Dram).unwrap();
+    reg_list.add_desc(0x1000, 0x100, 0);
+    reg_list.add_desc(0x2000, 0x200, 1);
+
+    // Valid access
+    let desc = reg_list.get(0).unwrap();
+    assert_eq!(desc.addr, 0x1000);
+    assert_eq!(desc.len, 0x100);
+
+    // Out of bounds should return error
+    assert!(reg_list.get(10).is_err());
+
+    // Test XferDescList
+    let mut xfer_list = XferDescList::new(MemType::Vram).unwrap();
+    xfer_list.add_desc(0x3000, 0x300, 2);
+
+    let desc = xfer_list.get(0).unwrap();
+    assert_eq!(desc.addr, 0x3000);
+    assert_eq!(desc.len, 0x300);
+
+    assert!(xfer_list.get(5).is_err());
+}
+
+// Tests for safe get_mut() method
+#[test]
+fn test_desc_list_safe_get_mut_method() {
+    // Test RegDescList
+    let mut reg_list = RegDescList::new(MemType::Dram).unwrap();
+    reg_list.add_desc(0x1000, 0x100, 0);
+
+    // Valid mutable access
+    {
+        let desc = reg_list.get_mut(0).unwrap();
+        desc.addr = 0x5000;
+        desc.len = 0x500;
+    }
+
+    assert_eq!(reg_list[0].addr, 0x5000);
+    assert_eq!(reg_list[0].len, 0x500);
+
+    // Out of bounds should return error
+    assert!(reg_list.get_mut(10).is_err());
+
+    // Test XferDescList
+    let mut xfer_list = XferDescList::new(MemType::Vram).unwrap();
+    xfer_list.add_desc(0x2000, 0x200, 1);
+
+    {
+        let desc = xfer_list.get_mut(0).unwrap();
+        desc.dev_id = 99;
+    }
+
+    assert_eq!(xfer_list[0].dev_id, 99);
+    assert!(xfer_list.get_mut(5).is_err());
+}
+
+// Test: Empty list serialization
+#[test]
+fn test_desc_list_serialize_empty() {
+    macro_rules! test_empty {
+        ($list_type:ty) => {{
+            let empty_list = <$list_type>::new(MemType::Dram).unwrap();
+            let serialized = empty_list.serialize().unwrap();
+            assert!(
+                !serialized.is_empty(),
+                "Serialized empty {} should contain metadata",
+                std::any::type_name::<$list_type>()
+            );
+            println!(
+                "Empty {} serialized to {} bytes",
+                std::any::type_name::<$list_type>(),
+                serialized.len()
+            );
+        }};
+    }
+
+    test_empty!(RegDescList);
+    test_empty!(XferDescList);
+}
+
+// Test: List with descriptors serializes to larger size than empty list
+#[test]
+fn test_desc_list_serialize_with_data() {
+    macro_rules! test_with_data {
+        ($list_type:ty) => {{
+            let empty_list = <$list_type>::new(MemType::Dram).unwrap();
+            let serialized_empty = empty_list.serialize().unwrap();
+
+            let mut list = <$list_type>::new(MemType::Vram).unwrap();
+            list.add_desc(0x1000, 0x100, 0);
+            list.add_desc(0x2000, 0x200, 1);
+            let serialized = list.serialize().unwrap();
+
+            assert!(
+                serialized.len() > serialized_empty.len(),
+                "{} with descriptors should serialize to larger size: {} > {}",
+                std::any::type_name::<$list_type>(),
+                serialized.len(),
+                serialized_empty.len()
+            );
+            println!(
+                "{} with 2 descriptors serialized to {} bytes",
+                std::any::type_name::<$list_type>(),
+                serialized.len()
+            );
+        }};
+    }
+
+    test_with_data!(RegDescList);
+    test_with_data!(XferDescList);
+}
+
+// Test: Different memory types produce different serializations
+#[test]
+fn test_desc_list_serialize_memory_types() {
+    macro_rules! test_memory_types {
+        ($list_type:ty) => {{
+            let mut list1 = <$list_type>::new(MemType::Vram).unwrap();
+            list1.add_desc(0x1000, 0x100, 0);
+            let serialized1 = list1.serialize().unwrap();
+
+            let mut list2 = <$list_type>::new(MemType::Dram).unwrap();
+            list2.add_desc(0x1000, 0x100, 0);
+            let serialized2 = list2.serialize().unwrap();
+
+            assert_ne!(
+                serialized1,
+                serialized2,
+                "{}: different memory types should serialize differently",
+                std::any::type_name::<$list_type>()
+            );
+        }};
+    }
+
+    test_memory_types!(RegDescList);
+    test_memory_types!(XferDescList);
+}
+
+// Test: Deterministic serialization (same descriptors produce same bytes)
+#[test]
+fn test_desc_list_serialize_deterministic() {
+    macro_rules! test_deterministic {
+        ($list_type:ty) => {{
+            let mut list1 = <$list_type>::new(MemType::Vram).unwrap();
+            list1.add_desc(0x1000, 0x100, 0);
+            list1.add_desc(0x2000, 0x200, 1);
+            let serialized1 = list1.serialize().unwrap();
+
+            let mut list2 = <$list_type>::new(MemType::Vram).unwrap();
+            list2.add_desc(0x1000, 0x100, 0);
+            list2.add_desc(0x2000, 0x200, 1);
+            let serialized2 = list2.serialize().unwrap();
+
+            assert_eq!(
+                serialized1,
+                serialized2,
+                "{}: same descriptors should serialize identically",
+                std::any::type_name::<$list_type>()
+            );
+        }};
+    }
+
+    test_deterministic!(RegDescList);
+    test_deterministic!(XferDescList);
+}
+
+// Test: Round-trip serialization (serialize then deserialize)
+#[test]
+fn test_desc_list_serialize_round_trip() {
+    macro_rules! test_round_trip {
+        ($list_type:ty) => {{
+            let mut list = <$list_type>::new(MemType::Vram).unwrap();
+            list.add_desc(0x1000, 0x100, 0);
+            list.add_desc(0x2000, 0x200, 1);
+            let serialized = list.serialize().unwrap();
+
+            let deserialized = <$list_type>::deserialize(&serialized).unwrap();
+            assert_eq!(
+                list,
+                deserialized,
+                "{}: round-trip should produce equivalent lists",
+                std::any::type_name::<$list_type>()
+            );
+            assert_eq!(deserialized.get_type().unwrap(), MemType::Vram);
+            assert_eq!(deserialized.len().unwrap(), 2);
+            println!("{} round-trip successful", std::any::type_name::<$list_type>());
+        }};
+    }
+
+    test_round_trip!(RegDescList);
+    test_round_trip!(XferDescList);
+}
+
+// Test: Empty list round-trip
+#[test]
+fn test_desc_list_serialize_empty_round_trip() {
+    macro_rules! test_empty_round_trip {
+        ($list_type:ty) => {{
+            let empty_list = <$list_type>::new(MemType::Dram).unwrap();
+            let serialized = empty_list.serialize().unwrap();
+            let deserialized = <$list_type>::deserialize(&serialized).unwrap();
+            assert_eq!(
+                empty_list,
+                deserialized,
+                "{}: empty list round-trip should work",
+                std::any::type_name::<$list_type>()
+            );
+        }};
+    }
+
+    test_empty_round_trip!(RegDescList);
+    test_empty_round_trip!(XferDescList);
+}
+
+// Test: Deserialization error cases
+#[test]
+fn test_desc_list_deserialize_errors() {
+    macro_rules! test_deserialize_errors {
+        ($list_type:ty) => {{
+            let invalid_data = vec![0xFF, 0xFF, 0xFF];
+            assert!(
+                <$list_type>::deserialize(&invalid_data).is_err(),
+                "{}: invalid data should return error",
+                std::any::type_name::<$list_type>()
+            );
+
+            let empty_data = vec![];
+            assert!(
+                <$list_type>::deserialize(&empty_data).is_err(),
+                "{}: empty data should return error",
+                std::any::type_name::<$list_type>()
+            );
+        }};
+    }
+
+    test_deserialize_errors!(RegDescList);
+    test_deserialize_errors!(XferDescList);
+}
+
+// Test: Order sensitivity (descriptor order matters in serialization)
+#[test]
+fn test_desc_list_serialize_order_sensitivity() {
+    macro_rules! test_order_sensitivity {
+        ($list_type:ty) => {{
+            let mut list1 = <$list_type>::new(MemType::Vram).unwrap();
+            list1.add_desc(0x1000, 0x100, 0);
+            list1.add_desc(0x2000, 0x200, 1);
+            let serialized1 = list1.serialize().unwrap();
+
+            let mut list2 = <$list_type>::new(MemType::Vram).unwrap();
+            list2.add_desc(0x2000, 0x200, 1);  // Different order
+            list2.add_desc(0x1000, 0x100, 0);
+            let serialized2 = list2.serialize().unwrap();
+
+            assert_ne!(
+                serialized1,
+                serialized2,
+                "{}: different order should serialize differently",
+                std::any::type_name::<$list_type>()
+            );
+        }};
+    }
+
+    test_order_sensitivity!(RegDescList);
+    test_order_sensitivity!(XferDescList);
+}
+
+// Test: RegDescList-specific metadata serialization
+#[test]
+fn test_reg_desc_list_serialize_metadata() {
+    // Metadata in serialization
+    let mut reg_list_meta = RegDescList::new(MemType::Block).unwrap();
+    reg_list_meta.add_desc_with_meta(0x3000, 0x300, 2, b"test_metadata");
+    let serialized_meta = reg_list_meta.serialize().unwrap();
+    assert!(!serialized_meta.is_empty(), "List with metadata should serialize");
+    println!("RegDescList with metadata serialized to {} bytes", serialized_meta.len());
+
+    // Different metadata produces different serialization
+    let mut reg_list_meta2 = RegDescList::new(MemType::Block).unwrap();
+    reg_list_meta2.add_desc_with_meta(0x3000, 0x300, 2, b"different_metadata");
+    let serialized_meta2 = reg_list_meta2.serialize().unwrap();
+    assert_ne!(serialized_meta, serialized_meta2, "Different metadata should serialize differently");
+
+    // Metadata round-trip
+    let deserialized_meta = RegDescList::deserialize(&serialized_meta).unwrap();
+    assert_eq!(reg_list_meta, deserialized_meta, "Metadata round-trip should work");
+}
+
+// Test: Serialization with real storage using create_storage_list
+#[test]
+fn test_desc_list_serialize_with_real_storage() {
+    const STORAGE_COUNT: usize = 5;
+    const SERIALIZATION_ITERATIONS: usize = 3;
+
+    // Create agent and backend
+    let (agent, opt_args) =
+        create_agent_with_backend("test_agent").expect("Failed to create agent with backend");
+
+    // Create real storage using helper function
+    let storage_list = create_storage_list(&agent, &opt_args, STORAGE_COUNT);
+
+    // Macro to test serialization/deserialization with multiple iterations
+    macro_rules! test_serialization {
+        ($list_type:ty, $storage_iter:expr) => {{
+            let mut original_list =
+                <$list_type>::new(MemType::Dram).expect("Failed to create descriptor list");
+            for storage in $storage_iter {
+                original_list
+                    .add_storage_desc(storage)
+                    .expect("Failed to add storage descriptor");
+            }
+
+            // Initial serialization
+            let mut current_serialized = original_list
+                .serialize()
+                .expect(&format!("Failed to serialize {}", std::any::type_name::<$list_type>()));
+            println!(
+                "{} with {} storage objects serialized to {} bytes",
+                std::any::type_name::<$list_type>(),
+                STORAGE_COUNT,
+                current_serialized.len()
+            );
+
+            let mut current_list = original_list;
+            let initial_serialized = current_serialized.clone();
+
+            // Perform multiple serialization/deserialization iterations
+            for iteration in 0..SERIALIZATION_ITERATIONS {
+                // Deserialize
+                let deserialized = <$list_type>::deserialize(&current_serialized).expect(
+                    &format!(
+                        "Failed to deserialize {} at iteration {}",
+                        std::any::type_name::<$list_type>(),
+                        iteration
+                    ),
+                );
+
+                // Verify deserialized list equals current list
+                assert_eq!(
+                    current_list,
+                    deserialized,
+                    "{}: Iteration {}: Deserialized list should equal current list",
+                    std::any::type_name::<$list_type>(),
+                    iteration
+                );
+
+                // Verify properties on first iteration
+                if iteration == 0 {
+                    assert_eq!(deserialized.len().unwrap(), STORAGE_COUNT);
+                    assert_eq!(deserialized.get_type().unwrap(), MemType::Dram);
+                }
+
+                // Serialize again
+                let reserialized = deserialized
+                    .serialize()
+                    .expect(&format!("Failed to reserialize at iteration {}", iteration));
+
+                // Verify deterministic serialization (same bytes across iterations)
+                assert_eq!(
+                    initial_serialized,
+                    reserialized,
+                    "{}: Iteration {}: Serialization should produce identical bytes",
+                    std::any::type_name::<$list_type>(),
+                    iteration
+                );
+
+                current_list = deserialized;
+                current_serialized = reserialized;
+            }
+
+            println!(
+                "{} passed {} serialization iterations",
+                std::any::type_name::<$list_type>(),
+                SERIALIZATION_ITERATIONS
+            );
+        }};
+    }
+
+    test_serialization!(XferDescList, storage_list.iter());
+    test_serialization!(RegDescList, storage_list.iter());
 }

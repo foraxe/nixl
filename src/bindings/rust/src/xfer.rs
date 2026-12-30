@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -55,6 +55,106 @@ impl XferRequest {
 
     pub(crate) fn handle(&self) -> *mut bindings::nixl_capi_xfer_req_s {
         self.inner.as_ptr()
+    }
+
+    /// Gets telemetry data for this transfer request
+    ///
+    /// # Returns
+    /// Transfer telemetry data containing timing and performance metrics
+    ///
+    /// # Errors
+    /// * `NoTelemetry`  - If telemetry is not enabled or transfer is not complete
+    /// * `InvalidParam` - If the request handle is invalid
+    /// * `BackendError` - If there was an error retrieving telemetry data
+    pub fn get_telemetry(&self) -> Result<XferTelemetry, NixlError> {
+        tracing::trace!("Getting transfer telemetry from request");
+        let mut telemetry = bindings::nixl_capi_xfer_telemetry_s {
+            start_time_us: 0,
+            post_duration_us: 0,
+            xfer_duration_us: 0,
+            total_bytes: 0,
+            desc_count: 0,
+        };
+
+        let status = unsafe {
+            nixl_capi_get_xfer_telemetry(
+                self.agent.write().unwrap().handle.as_ptr(),
+                self.handle(),
+                &mut telemetry,
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => {
+                tracing::trace!("Successfully retrieved transfer telemetry from request");
+                Ok(XferTelemetry {
+                    start_time_us: telemetry.start_time_us,
+                    post_duration_us: telemetry.post_duration_us,
+                    xfer_duration_us: telemetry.xfer_duration_us,
+                    total_bytes: telemetry.total_bytes,
+                    desc_count: telemetry.desc_count,
+                })
+            },
+            NIXL_CAPI_IN_PROG => {
+                tracing::error!(error = "transfer_not_complete", "Transfer not complete");
+                Err(NixlError::NoTelemetry)
+            },
+            NIXL_CAPI_ERROR_NO_TELEMETRY => {
+                tracing::error!(error = "telemetry_not_enabled", "Telemetry not enabled");
+                Err(NixlError::NoTelemetry)
+            },
+            NIXL_CAPI_ERROR_NOT_FOUND => {
+                tracing::error!(error = "not_found", "Failed to get transfer telemetry from request");
+                Err(NixlError::NotFound)
+            },
+            _ => {
+                tracing::error!(error = "backend_error", "Failed to get transfer telemetry from request");
+                Err(NixlError::BackendError)
+            }
+        }
+    }
+
+    /// Gets the trace identity of this transfer request, as its trace records carry it
+    ///
+    /// # Returns
+    /// The request id (the NVTX payload and `nixl.xfer_request_id`), the execution number of
+    /// the latest accepted post (0 before any) and that post's W3C traceparent (the request's
+    /// before any post), or `None` if the request has no trace identity, such as when no
+    /// tracing backend was active at its creation or the request is unsampled
+    ///
+    /// # Errors
+    /// * `InvalidParam` - If the request handle is invalid
+    /// * `BackendError` - If there was an error retrieving the trace identity
+    pub fn get_trace_info(&self) -> Result<Option<XferTraceInfo>, NixlError> {
+        let mut info = bindings::nixl_capi_xfer_trace_info_s {
+            request_id: 0,
+            execution: 0,
+            traceparent: [0; 56],
+        };
+
+        let status = unsafe {
+            nixl_capi_get_xfer_trace_info(
+                self.agent.write().unwrap().handle.as_ptr(),
+                self.handle(),
+                &mut info,
+            )
+        };
+
+        match status {
+            NIXL_CAPI_SUCCESS => {
+                let traceparent = unsafe { std::ffi::CStr::from_ptr(info.traceparent.as_ptr()) }
+                    .to_string_lossy()
+                    .into_owned();
+                Ok(Some(XferTraceInfo {
+                    request_id: info.request_id,
+                    execution: info.execution,
+                    traceparent,
+                }))
+            },
+            NIXL_CAPI_ERROR_NOT_FOUND => Ok(None),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            _ => Err(NixlError::BackendError),
+        }
     }
 }
 

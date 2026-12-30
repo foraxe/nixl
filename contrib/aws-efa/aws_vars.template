@@ -10,8 +10,12 @@
                 "image": "${CONTAINER_IMAGE}",
                 "env": [
                     {
-                        "name": "UCX_VERSION",
-                        "value": "${UCX_VERSION}"
+                        "name": "NPROC",
+                        "value": "64"
+                    },
+                    {
+                        "name": "TEST_LIBFABRIC",
+                        "value": "true"
                     },
                     {
                         "name": "UCX_INSTALL_DIR",

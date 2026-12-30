@@ -1,0 +1,538 @@
+# Build Matrix Configuration for NIXL CI Pipeline
+#
+# This file defines the build matrix configuration for the NIXL CI pipeline in Jenkins.
+# It specifies the build environment, resources, and test matrix for continuous integration.
+#
+# =============================================================================
+# Multi-Stage Docker Build Integration
+# =============================================================================
+# This CI pipeline uses contrib/build-container.sh with contrib/Dockerfile.manylinux
+# to build wheels for specific Python versions and architectures in each matrix
+# combination. The script handles the multi-stage Docker build internally, using
+# the CUDA manylinux base image from Artifactory as the build environment. The heavy
+# dependency layer is pre-built once into the cached wheel_base image (below) and reused
+# via --wheel-base-image, so per-PR wheel builds only compile the wheel stage.
+#
+# CI Usage: build-container.sh --wheel-base ... (builds and packages wheels)
+# User Usage: Full image build via build-container.sh (same script, different invocation)
+#
+# =============================================================================
+# vLLM/SGLang NIXL disaggregation sanity (x86_64 only)
+# =============================================================================
+# The x86_64 branch (build-wheel-sanity-helper) builds the wheels once (reusing the cached
+# wheel_base), then splits per framework: layer them onto the pinned framework base image
+# (built by the ci-demo runs_on_dockers mechanic from .ci/dockerfiles/Dockerfile.{vllm,sglang}-base)
+# then request both SLURM allocations and run a 1-prefill/1-decode NIXL
+# KV-transfer sanity per framework in parallel on the kaze SLURM partition (x86_64),
+# reached via scctl like mizu. The aarch64 wheels build in the
+# upstream `manylinux` runner (wheel-only, no sanity). The test model weights are pulled at
+# runtime (not baked into the base image) to keep image pulls fast.
+#
+# =============================================================================
+# Key Components:
+# =============================================================================
+# - Job Configuration: Defines timeout, failure behavior, and Kubernetes resources
+# - Docker Images: Specifies the container images used for different build stages
+#   - Uses contrib/Dockerfile.manylinux via contrib/build-container.sh
+#   - Base image: pinned by contrib/Dockerfile.manylinux (ARG BASE_IMAGE/BASE_IMAGE_TAG)
+# - Matrix Axes: Defines build variations (Python versions and architectures)
+# - Build Steps: Sequential steps for building, testing, and wheel generation
+#
+# =============================================================================
+# When Modified:
+# =============================================================================
+# - Adding/removing Docker images: Affects available build environments
+# - Modifying matrix axes: Changes build variations (e.g., adding architectures)
+# - Adjusting resource limits: Impacts build performance and resource allocation
+# - Adding/removing steps: Changes the build pipeline sequence
+# - Changing build-container.sh args: Affects Docker build behavior and base image selection
+#
+# Note: Changes to this file are tested as part of the PR CI flow no need to test them manually.
+
+---
+# =============================================================================
+# Job Configuration
+# =============================================================================
+job: nixl-ci-build-wheel
+
+# Fail job if one of the steps fails or continue
+# Set to false to allow matrix builds to continue even if some combinations fail
+failFast: false
+
+# Build timeout - multi-architecture builds plus up to 4h SLURM allocation wait
+timeout_minutes: 420
+
+# =============================================================================
+# Container Registry Configuration
+# =============================================================================
+# Artifactory registry for storing build artifacts and base images
+registry_host: il.artifactory.nvidia.com
+registry_auth: svc-nixl-il-artifactory-token
+registry_path: /sw-nbu-swx-nixl-docker-local/ci
+
+credentials:
+  - credentialsId: 'svc-nixl-github-read-only-token'
+    usernameVariable: 'NIXL_GITHUB_USER'
+    passwordVariable: 'NIXL_GITHUB_TOKEN'
+  - credentialsId: 'svc-nixl-il-artifactory-token'
+    usernameVariable: 'ARTIFACTORY_USER'
+    passwordVariable: 'ARTIFACTORY_TOKEN'
+
+# =============================================================================
+# Kubernetes Resource Configuration
+# =============================================================================
+# High-performance build environment with substantial resources for complex builds
+kubernetes:
+  cloud: il-ipp-blossom-prod
+  namespace: nbu-swx-nixl
+  # 24GB memory and 16 CPU cores for parallel compilation and large builds
+  limits: '{memory: 24Gi, cpu: 16000m}'
+  requests: '{memory: 24Gi, cpu: 16000m}'
+  privileged: true
+
+empty_volumes:
+  - {mountPath: /root, memory: false}
+  - {mountPath: /var/lib/containers/storage, memory: false}
+
+# Job-id files for the SLURM sanity allocations live on the shared PVC.
+pvc_volumes:
+  - {claimName: nbu-swx-nixl-pvc, mountPath: /mnt/pvc, readOnly: false}
+
+# ci-demo builds the images below outside any step; an entry's credentialsId binds
+# the token around its build, and this hook writes the git config the Dockerfile
+# mounts as the "ghconfig" secret. Left empty when nothing is bound.
+pipeline_on_image_build:
+  run: |
+    #!/bin/bash -e
+    . .ci/scripts/common.sh
+    write_github_gitconfig /tmp/ghconfig
+
+# =============================================================================
+# Docker Build Configuration
+# =============================================================================
+# aarch64 wheels build in the upstream `manylinux` runner (podman-in-container). The x86_64
+# helper (Dockerfile.build_helper: podman) builds the x86_64 wheels once and the two sanity
+# images. slurm_helper (Dockerfile.slurm_helper: scctl for the kaze SLURM partition) runs
+# both framework sanities on 1 CPU / 2Gi, since they only submit work and wait.
+# wheel_base is a cached deps image (no step selects it — built per-arch by ci-demo when
+# Dockerfile.manylinux changes and reused via --wheel-base-image). The vLLM/SGLang base
+# images (category 'tool') are built + pushed by ci-demo, no steps run in them, and only
+# rebuilt when their Dockerfile changes or CI_IMAGE_TAG is bumped.
+runs_on_dockers:
+  - { name: "manylinux", url: "quay.io/podman/stable:v5.7.1", privileged: true, arch: 'aarch64' }
+  # wheel_base: built and pushed by CI-demo when Dockerfile.manylinux changes.
+  # No step selects this container, so it is never used as a runner — only as a cached deps image.
+  # name/tag cannot use matrix axes (${arch}); arch is handled by ci-demo per node.
+  - {
+      file: 'contrib/Dockerfile.manylinux',
+      name: "${WHEEL_BASE_IMAGE_NAME}",
+      tag: "${CI_IMAGE_TAG}",
+      build_args: '--build-arg ARCH=${arch} --build-arg NPROC=${NPROC} --build-arg GRPC_NPROC=${GRPC_NPROC} --target wheel_base --secret id=ghconfig,src=/tmp/ghconfig',
+      credentialsId: 'svc-nixl-github-read-only-token'
+    }
+  - {
+     file: '.ci/dockerfiles/Dockerfile.build_helper',
+     name: 'build-wheel-sanity-helper',
+     tag: "${CI_IMAGE_TAG}",
+     arch: 'x86_64'
+    }
+  - {
+     file: '.ci/dockerfiles/Dockerfile.slurm_helper',
+     name: 'slurm_helper',
+     tag: "${CI_IMAGE_TAG}",
+     arch: 'x86_64',
+     limits: "{memory: 2Gi, cpu: 1000m}",
+     requests: "{memory: 2Gi, cpu: 1000m}"
+    }
+  - {
+     file: '.ci/dockerfiles/Dockerfile.vllm-base',
+     name: 'vllm-nixl-base',
+     tag: "${CI_IMAGE_TAG}",
+     arch: 'x86_64',
+     category: 'tool',
+     build_args: '--build-arg MODEL_ID=${SANITY_MODEL_ID}'
+    }
+  - {
+     file: '.ci/dockerfiles/Dockerfile.sglang-base',
+     name: 'sglang-nixl-base',
+     tag: "${CI_IMAGE_TAG}",
+     arch: 'x86_64',
+     category: 'tool',
+     build_args: '--build-arg MODEL_ID=${SANITY_MODEL_ID}'
+    }
+
+# =============================================================================
+# Build Matrix Configuration
+# =============================================================================
+# Defines the combinations of Python versions and architectures to build
+# Each combination runs in parallel
+matrix:
+  axes:
+    # Python versions supported by NIXL
+    # Each version gets its own wheel with appropriate ABI tags
+    python_version:
+      - "3.12"
+    # Target architectures for wheel distribution
+    # x86_64: Intel/AMD 64-bit processors
+    # aarch64: ARM 64-bit processors (Apple Silicon, ARM servers)
+    arch:
+      - x86_64
+      - aarch64
+
+# =============================================================================
+# Environment and Build Steps
+# =============================================================================
+# Global environment variables for the build process
+env:
+  NPROC: 32
+  GRPC_NPROC: 10
+  # wheel_base builds on the public PyPA manylinux_2_28 image and copies CUDA from
+  # an el8/ubi8 NGC CUDA *devel* image. Those images are pinned in
+  # contrib/Dockerfile.manylinux and deliberately not restated here, so the cached
+  # wheel_base image and the wheel stage cannot drift apart. Note build-container.sh
+  # reads BASE_IMAGE/BASE_IMAGE_TAG from the environment, so setting them here would
+  # override the Dockerfile even without passing the flags.
+  # REACHABILITY: the blossom runner must be able to pull nvcr.io and quay.io.
+  # Auto-derived and patched by cidemo-init.sh at CI time from the CI source files;
+  # the "CI_MANAGED" placeholder must not be hand-edited.
+  CI_IMAGE_TAG: "CI_MANAGED"
+  WHL_BASE: "manylinux_2_28"
+  TORCH_VERSIONS: "2.14"
+  WHEEL_BASE_IMAGE_NAME: "nixl-wheel-base-cu13-manylinux_2_28"
+  # Per-PR sanity images: <registry_host><registry_path>/pr/<arch>/<fw>-nixl:<BUILD_NUMBER>
+  PR_REGISTRY: "${registry_host}${registry_path}"
+  # Test model: pulled at runtime by the sanity script (not baked) and the gsm8k accuracy floor model.
+  # Qwen3-8B clears gsm8k >0.9 with margin (1.7B hovers near the old 0.55 gate); the
+  # extra ~12GB download/load costs only a few minutes and buys a much cleaner accuracy signal.
+  SANITY_MODEL_ID: "Qwen/Qwen3-8B"
+  # Internal HuggingFace mirror the sanity script prefetches the model through. Pulling from
+  # huggingface.co directly gets the shared CI egress IP rate-limited (429); the mirror has no
+  # such limit and allows anonymous reads, so no token is needed.
+  SANITY_HF_ENDPOINT: "https://artifactory.nvidia.com/artifactory/api/huggingfaceml/huggingface-remote"
+  # The vLLM/SGLang upstream bases are pinned to concrete versions in
+  # .ci/dockerfiles/Dockerfile.{vllm,sglang}-base and not restated here: an
+  # override at this level silently won over the Dockerfile, so the upgrade in
+  # #2073 never reached CI.
+  # SLURM (kaze) — sanity test only, x86_64. Accessed via scctl (svc-nixl-scctl),
+  # same mechanism as the nixl-ci-gpu job on mizu.
+  SLURM_NODES: 1
+  SLURM_PARTITION: kaze
+  SLURM_HEAD_NODE: scctl
+  SLURM_GRES: gpu:2
+  SLURM_MEM: 128G
+  SLURM_MINCPUS: 24
+  SLURM_JOB_TIMEOUT: '02:00:00'
+  SLURM_IMMEDIATE_TIMEOUT: "14400"
+  SCCTL_CREDENTIALS_ID: 'svc-nixl-scctl'
+  JOB_ID_FILE_ROOT: "/mnt/pvc/${JOB_BASE_NAME}"
+  STORAGE_DRIVER: overlay
+  # UCX spcx plugin: compiled by nixl-ci-compile-ucx-plugin (which owns the build
+  # recipe, in the closed-source plugin repo) and staged per-arch on the shared
+  # PVC for the Build Wheel step below. Keep the plugin ref compatible with the
+  # UCX version in wheel_base and the default in contrib/build-container.sh.
+  UCX_SPCX_PLUGIN_REF: "v0.4.x"
+  SPCX_STAGING_ROOT: "/mnt/pvc/${JOB_BASE_NAME}-spcx"
+  # Internal Ubuntu mirror for the WebRTC stage built when GPUDirect-TCPXO HW is enabled.
+  APT_MIRROR: "https://artifactory.nvidia.com/artifactory/ubuntu-public"
+
+# Compile the closed-source UCX spcx plugin before any wheel is built, so a
+# plugin break fails the job in ~1 minute instead of after the wheel builds.
+#
+# The job lives in the plugin repo (definition, matrix and build scripts) and
+# only runs on this Jenkins instance so it can share the PVC. This repo is
+# public and everything in a PR's checkout is editable by whoever opened it, so
+# the plugin must not be cloned or built here: we pass the wheel_base image name
+# and tag, and get back only the built module. It builds both arches in one run.
+pipeline_start:
+  shell: action
+  module: groovy
+  run: |
+    def staging = "${env.SPCX_STAGING_ROOT}/${env.BUILD_NUMBER}"
+    def res = build job: 'nixl-ci-compile-ucx-plugin',
+      parameters: [
+        string(name: 'sha1',            value: env.UCX_SPCX_PLUGIN_REF),
+        string(name: 'WHEEL_BASE_NAME', value: env.WHEEL_BASE_IMAGE_NAME),
+        string(name: 'WHEEL_BASE_TAG',  value: env.CI_IMAGE_TAG),
+        string(name: 'STAGING_DIR',     value: staging),
+      ],
+      propagate: false, wait: true
+    echo "UCX spcx plugin compile: ${res.result} (${res.absoluteUrl})"
+    if (res.result != 'SUCCESS') {
+      error("UCX spcx plugin failed to compile against wheel_base ${env.CI_IMAGE_TAG} - see ${res.absoluteUrl}")
+    }
+    env.SPCX_STAGING_DIR = staging
+
+steps:
+  # =============================================================================
+  # Step 1a: Environment Preparation — wheel builder (aarch64 manylinux runner)
+  # =============================================================================
+  # podman/stable runs as root; deps are pre-cached in wheel_base so no host-network
+  # egress workaround is needed here.
+  - name: Prepare
+    stage: build
+    containerSelector: "{name: 'manylinux'}"
+    credentialsId: 'svc-nixl-il-artifactory-token'
+    parallel: false
+    run: |
+      # Setup podman and dependencies
+      rm -f /etc/containers/storage.conf /usr/share/containers/storage.conf
+      podman system reset -f || true
+      ln -sfT $(type -p podman) /usr/bin/docker
+      # Login to Artifactory
+      echo "$ARTIFACTORY_TOKEN" | .ci/scripts/registry-login.sh "https://${registry_host}" "$ARTIFACTORY_USER"
+
+  # =============================================================================
+  # Step 1b: Environment Preparation — sanity helpers (x86_64 build_helper)
+  # =============================================================================
+  # build_helper runs as the svc-nixl user (with NOPASSWD sudo); the per-PR sanity image
+  # build (contrib/Dockerfile.{vllm,sglang}: apt/curl/pip) needs egress, so default podman
+  # to the pod's host network.
+  - name: Prepare
+    stage: build
+    containerSelector: "{name: 'build-wheel-sanity-helper'}"
+    credentialsId: 'svc-nixl-il-artifactory-token'
+    parallel: false
+    run: |
+      # Setup podman and dependencies
+      sudo rm -f /etc/containers/storage.conf /usr/share/containers/storage.conf
+      podman system reset -f || true
+      # The wheel/image builds clone/download deps from github/openssl.org; build_helper's
+      # default podman netns can't reach them here, and build-container.sh has no --network
+      # flag. Default podman containers (incl. the build RUN steps) to the pod's host network.
+      sudo mkdir -p /etc/containers
+      printf '[containers]\nnetns="host"\n' | sudo tee /etc/containers/containers.conf >/dev/null
+      # build-container.sh invokes `docker`; point it at podman
+      sudo ln -sfT "$(command -v podman)" /usr/bin/docker
+      # Login to Artifactory
+      echo "$ARTIFACTORY_TOKEN" | .ci/scripts/registry-login.sh "https://${registry_host}" "$ARTIFACTORY_USER"
+
+  # =============================================================================
+  # Step 2: Python Wheel Generation
+  # =============================================================================
+  # Create distributable Python wheels that bundle native libraries. Runs in both branches:
+  # the aarch64 manylinux runner produces the aarch64 wheels, and the x86_64 helper the
+  # x86_64 wheels both sanities test. --wheel-base-image reuses the cached deps image so
+  # only the wheel stage compiles.
+  - name: Build Wheel
+    stage: build
+    containerSelector: "{name: 'manylinux|build-wheel-sanity-helper'}"
+    credentialsId: 'svc-nixl-github-read-only-token'
+    parallel: false
+    run: |
+      set -x
+      # github.com credential for the wheel stage's meson wrap-git clones ("ghconfig" build secret).
+      (. .ci/scripts/common.sh && write_github_gitconfig /tmp/ghconfig)
+      export DOCKER_BUILD_EXTRA_ARGS="--secret id=ghconfig,src=/tmp/ghconfig"
+      export NPROC=$NPROC
+      export GRPC_NPROC=$GRPC_NPROC
+      ./contrib/build-container.sh \
+        --build-nixl-ep-runtime \
+        --wheel-base "${WHL_BASE}" \
+        --python-versions "${python_version}" \
+        --arch ${arch} \
+        --torch-versions "${TORCH_VERSIONS}" \
+        --dockerfile contrib/Dockerfile.manylinux \
+        --wheel-base-image "${registry_host}${registry_path}/${arch}/${WHEEL_BASE_IMAGE_NAME}:${CI_IMAGE_TAG}" \
+        --ucx-spcx-plugin-install "${SPCX_STAGING_DIR}/${arch}" \
+        --enable-gpudirect-tcpxo-hw \
+        --apt-mirror "${APT_MIRROR}"
+
+  # =============================================================================
+  # vLLM/SGLang sanity (x86_64 helper)
+  # =============================================================================
+  # ci-demo runs consecutive `parallel: true` steps as one group, which ends only at the
+  # next non-parallel step. The disabled Barrier steps end a group without running or
+  # drawing anything, giving:
+  #   build: [vLLM image | SGLang image]                          (full-size helper pod)
+  #   test:  [vLLM alloc | SGLang alloc] -> [syncs] -> [runs]     (slurm_helper)
+  - name: Extract wheels
+    stage: build
+    containerSelector: "{name: 'build-wheel-sanity-helper'}"
+    parallel: false
+    run: |
+      set -eux
+      # build-container.sh (no --tag) tags the wheel image nixl:<VERSION>; match only that
+      # local reference (the manylinux base repo path also contains "nixl").
+      WHEEL_IMAGE="$(docker images --filter 'reference=nixl:*' --format '{{.Repository}}:{{.Tag}}' | head -n1)"
+      test -n "$WHEEL_IMAGE"
+      echo "Extracting wheels from ${WHEEL_IMAGE}"
+
+      WHEELS_DIR="$(pwd)/pr-wheels-${arch}"
+      rm -rf "$WHEELS_DIR" && mkdir -p "$WHEELS_DIR"
+      docker create --name "wheel-extract-${arch}" "$WHEEL_IMAGE"
+      docker cp "wheel-extract-${arch}:/workspace/nixl/dist/." "$WHEELS_DIR/"
+      docker rm -f "wheel-extract-${arch}"
+      ls "$WHEELS_DIR"/*.whl
+
+  - name: Build vLLM sanity image
+    stage: build
+    containerSelector: "{name: 'build-wheel-sanity-helper'}"
+    credentialsId: 'svc-nixl-il-artifactory-token'
+    parallel: true
+    run: .ci/scripts/build-sanity-image.sh vllm "$(pwd)/pr-wheels-${arch}"
+
+  - name: Build SGLang sanity image
+    stage: build
+    containerSelector: "{name: 'build-wheel-sanity-helper'}"
+    credentialsId: 'svc-nixl-il-artifactory-token'
+    parallel: true
+    run: .ci/scripts/build-sanity-image.sh sglang "$(pwd)/pr-wheels-${arch}"
+
+  # The allocations run on slurm_helper in the next stage: ci-demo orders steps on two
+  # different pods only at a stage boundary, so they start after the images are pushed.
+  - name: Allocate vLLM Environment
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: allocation
+    args:
+      partition: "${SLURM_PARTITION}"
+      headNode: "${SLURM_HEAD_NODE}"
+      nodes: "${SLURM_NODES}"
+      jobTimeout: "${SLURM_JOB_TIMEOUT}"
+      immediateTimeout: "${SLURM_IMMEDIATE_TIMEOUT}"
+      jobName: "${JOB_BASE_NAME}-vllm-${BUILD_NUMBER}"
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_vllm_${BUILD_NUMBER}.txt"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      extraArgs: [
+        "--gres=${SLURM_GRES}",
+        "--mem=${SLURM_MEM}",
+        "--mincpus=${SLURM_MINCPUS}"
+      ]
+
+  - name: Allocate SGLang Environment
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: allocation
+    args:
+      partition: "${SLURM_PARTITION}"
+      headNode: "${SLURM_HEAD_NODE}"
+      nodes: "${SLURM_NODES}"
+      jobTimeout: "${SLURM_JOB_TIMEOUT}"
+      immediateTimeout: "${SLURM_IMMEDIATE_TIMEOUT}"
+      jobName: "${JOB_BASE_NAME}-sglang-${BUILD_NUMBER}"
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_sglang_${BUILD_NUMBER}.txt"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      extraArgs: [
+        "--gres=${SLURM_GRES}",
+        "--mem=${SLURM_MEM}",
+        "--mincpus=${SLURM_MINCPUS}"
+      ]
+
+  - name: Barrier
+    stage: test
+    enable: false
+    parallel: false
+
+  # Import the image onto the node before the timed test stages, so a slow
+  # registry pull is not counted against (and does not time out) a test stage.
+  - name: Sync vLLM Container Image
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    timeout: 30
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: run
+    args:
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_vllm_${BUILD_NUMBER}.txt"
+      testScript: "hostname; nvidia-smi -L || echo no-gpu-visible; df -h /"
+      headNode: "${SLURM_HEAD_NODE}"
+      dockerImage: "${registry_host}#${registry_path}/pr/${arch}/vllm-nixl:${BUILD_NUMBER}"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      containerName: "nixl-vs-vllm-${BUILD_NUMBER}"
+
+  - name: Sync SGLang Container Image
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    timeout: 30
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: run
+    args:
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_sglang_${BUILD_NUMBER}.txt"
+      testScript: "hostname; nvidia-smi -L || echo no-gpu-visible; df -h /"
+      headNode: "${SLURM_HEAD_NODE}"
+      dockerImage: "${registry_host}#${registry_path}/pr/${arch}/sglang-nixl:${BUILD_NUMBER}"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      containerName: "nixl-vs-sglang-${BUILD_NUMBER}"
+
+  - name: Barrier
+    stage: test
+    enable: false
+    parallel: false
+
+  - name: Run vLLM sanity
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    timeout: 40
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: run
+    args:
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_vllm_${BUILD_NUMBER}.txt"
+      # Seed the port block per build and framework so the two sanity jobs of a build never
+      # share one, and rerun on a server port collision (a probed port is not held until the
+      # server binds it, minutes later). Kept on one line: the remote login shell may be tcsh.
+      testScript: >-
+        set -o pipefail;
+        export CI_CONCURRENT_ID=$((2 * ${BUILD_NUMBER}));
+        for _ in 1 2 3; do
+        HF_ENDPOINT=${SANITY_HF_ENDPOINT} HF_HUB_DISABLE_XET=1 .gitlab/test_vllm_sglang_sanity.sh vllm 2>&1 | tee /tmp/sanity.log && exit 0;
+        grep -qi "address already in use" /tmp/sanity.log || exit 1;
+        echo "[sanity] port collision, retrying on new ports";
+        done; exit 1
+      headNode: "${SLURM_HEAD_NODE}"
+      dockerImage: "${registry_host}#${registry_path}/pr/${arch}/vllm-nixl:${BUILD_NUMBER}"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      containerName: "nixl-vs-vllm-${BUILD_NUMBER}"
+
+  - name: Run SGLang sanity
+    stage: test
+    containerSelector: "{name: 'slurm_helper'}"
+    timeout: 40
+    parallel: true
+    shell: action
+    module: slurmCI
+    run: run
+    args:
+      jobIdFile: "${JOB_ID_FILE_ROOT}/job_id_sglang_${BUILD_NUMBER}.txt"
+      testScript: >-
+        set -o pipefail;
+        export CI_CONCURRENT_ID=$((2 * ${BUILD_NUMBER} + 1));
+        for _ in 1 2 3; do
+        HF_ENDPOINT=${SANITY_HF_ENDPOINT} HF_HUB_DISABLE_XET=1 .gitlab/test_vllm_sglang_sanity.sh sglang 2>&1 | tee /tmp/sanity.log && exit 0;
+        grep -qi "address already in use" /tmp/sanity.log || exit 1;
+        echo "[sanity] port collision, retrying on new ports";
+        done; exit 1
+      headNode: "${SLURM_HEAD_NODE}"
+      dockerImage: "${registry_host}#${registry_path}/pr/${arch}/sglang-nixl:${BUILD_NUMBER}"
+      credentialsId: "${SCCTL_CREDENTIALS_ID}"
+      containerName: "nixl-vs-sglang-${BUILD_NUMBER}"
+
+# Release the SLURM allocations. Runs once, on the slurm_helper image (it has
+# scctl; the manylinux runner does not); stopAllForBuild scans the shared PVC
+# job-id dir, so it cleans up both framework allocations.
+pipeline_stop:
+  containerSelector: "{name: 'slurm_helper'}"
+  parallel: false
+  shell: action
+  module: slurmCI
+  run: stopAllForBuild
+  args:
+    credentialsId: "${SCCTL_CREDENTIALS_ID}"
+    headNode: "${SLURM_HEAD_NODE}"
+    jobIdDir: "${JOB_ID_FILE_ROOT}"
+
+# =============================================================================
+# Task Naming Convention
+# =============================================================================
+# Unique identifier for each matrix combination
+taskName: '${name}/${arch}/python_${python_version}'

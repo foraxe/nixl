@@ -1,5 +1,5 @@
-#!/bin/sh
-# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+#!/bin/bash
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,22 +20,14 @@
 
 set -e
 set -x
+ulimit -c unlimited
 TEXT_YELLOW="\033[1;33m"
 TEXT_CLEAR="\033[0m"
 
-# For running as user - check if running as root, if not set sudo variable
-if [ "$(id -u)" -ne 0 ]; then
-    SUDO=sudo
-else
-    SUDO=""
-fi
-
-$SUDO apt-get update
-$SUDO apt-get -qq install -y libaio-dev
-
-
 # Parse commandline arguments with first argument being the install directory.
 INSTALL_DIR=$1
+WORKSPACE_DIR=$(pwd)
+PREVDIR=$(dirname "$(readlink -f "$0")")
 
 if [ -z "$INSTALL_DIR" ]; then
     echo "Usage: $0 <install_dir>"
@@ -46,8 +38,6 @@ ARCH=$(uname -m)
 [ "$ARCH" = "arm64" ] && ARCH="aarch64"
 
 export LD_LIBRARY_PATH=${INSTALL_DIR}/lib:${INSTALL_DIR}/lib/$ARCH-linux-gnu:${INSTALL_DIR}/lib/$ARCH-linux-gnu/plugins:/usr/local/lib:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=/usr/local/cuda/lib64:/usr/local/cuda/lib64/stubs:/usr/local/cuda-12.8/compat:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=/usr/local/cuda/compat/lib.real:$LD_LIBRARY_PATH
 
 export CPATH=${INSTALL_DIR}/include:$CPATH
 export PATH=${INSTALL_DIR}/bin:$PATH
@@ -57,52 +47,125 @@ export NIXL_PLUGIN_DIR=${INSTALL_DIR}/lib/$ARCH-linux-gnu/plugins
 echo "==== Show system info ===="
 env
 nvidia-smi topo -m || true
-ibv_devinfo || true
+if $TEST_LIBFABRIC ; then
+    ibv_devinfo_out=$(ibv_devinfo 2>&1 || true)
+    echo "$ibv_devinfo_out"
+    if ! echo "$ibv_devinfo_out" | grep -q "hca_id:"; then
+        echo "ERROR: TEST_LIBFABRIC=true but ibv_devinfo found no RDMA/EFA devices" >&2
+        exit 1
+    fi
+else
+    ibv_devinfo || true
+fi
 uname -a || true
+cat /sys/devices/virtual/dmi/id/product_name || true
 
-echo "==== Running ETCD server ===="
-etcd_port=$(get_next_tcp_port)
-etcd_peer_port=$(get_next_tcp_port)
-export NIXL_ETCD_ENDPOINTS="http://127.0.0.1:${etcd_port}"
-export NIXL_ETCD_PEER_URLS="http://127.0.0.1:${etcd_peer_port}"
-etcd --listen-client-urls ${NIXL_ETCD_ENDPOINTS} --advertise-client-urls ${NIXL_ETCD_ENDPOINTS} \
-     --listen-peer-urls ${NIXL_ETCD_PEER_URLS} --initial-advertise-peer-urls ${NIXL_ETCD_PEER_URLS} \
-     --initial-cluster default=${NIXL_ETCD_PEER_URLS} &
-sleep 5
+echo "==== NVIDIA Peermem check ===="
+if ! lsmod | grep -q nvidia_peermem; then
+    echo "nvidia_peermem module not loaded"
+fi
+
+if [ -f /sys/kernel/mm/memory_peers/nv_mem/version ]; then
+    cat /sys/kernel/mm/memory_peers/nv_mem/version
+else
+    echo "/sys/kernel/mm/memory_peers/nv_mem/version not found "
+fi
+
+if [ -f /sys/module/nvidia_peermem/version ]; then
+    cat /sys/module/nvidia_peermem/version
+else
+    echo "/sys/module/nvidia_peermem/version not found"
+fi
+
+if [ -f /sys/module/nv_peer_mem/version ]; then
+    cat /sys/module/nv_peer_mem/version
+else
+    echo "/sys/module/nv_peer_mem/version not found"
+fi
+
+start_etcd_server "/nixl/cpp_ci"
+
+trap 'kill -9 ${REDIS_PID:-} 2>/dev/null || true' EXIT
+start_redis_server
 
 echo "==== Running C++ tests ===="
 cd ${INSTALL_DIR}
 ./bin/desc_example
 ./bin/agent_example
 ./bin/nixl_example
+if $TEST_LIBFABRIC ; then
+    ./bin/nixl_example LIBFABRIC
+    ./bin/libfabric_backend_test
+fi
 ./bin/nixl_etcd_example
 ./bin/ucx_backend_test
-./bin/ucx_mo_backend_test
 mkdir -p /tmp/telemetry_test
 NIXL_TELEMETRY_ENABLE=y NIXL_TELEMETRY_DIR=/tmp/telemetry_test ./bin/agent_example &
-sleep 1
+sleep 5
 ./bin/telemetry_reader /tmp/telemetry_test/Agent001 &
 telePID=$!
-sleep 6
-kill -s SIGINT $telePID
+sleep 15
+kill -s INT $telePID
 
-# POSIX test disabled until we solve io_uring and Docker compatibility
-
+# Run the default POSIX queue and its focused Linux AIO tests, then add the io_uring mode
+# when requested by CI.
 ./bin/nixl_posix_test -n 128 -s 1048576
-
+./bin/nixl_posix_aio_test
+for test_arg in "${@:2}"; do
+    if [ "$test_arg" = "run_uring" ]; then
+        ./bin/nixl_posix_test -n 128 -s 1048576 -U
+        ./bin/nixl_posix_uring_test
+        break
+    fi
+done
+./bin/nixl_gusli_test -n 4 -s 16
 ./bin/ucx_backend_multi
 ./bin/serdes_test
+# build.sh builds Mooncake without GPU support, so only the DRAM cases run.
+MC_FORCE_TCP=1 NIXL_MOONCAKE_IP_ADDR=127.0.0.1 ./bin/mooncake_backend_test --skip-vram
 
 # shellcheck disable=SC2154
-./bin/gtest --min-tcp-port="$min_gtest_port" --max-tcp-port="$max_gtest_port"
+env -u UCX_NET_DEVICES gtest-parallel --workers=1 --serialize_test_cases ./bin/gtest -- --min-tcp-port="$min_gtest_port" --max-tcp-port="$max_gtest_port"
 ./bin/test_plugin
+
+# Redis and transforming backend selection unit tests
+./bin/unit --gtest_filter='redis*:redisPool*:transformingBackendSelectionTest*'
+
+# NVCOMP tests
+./bin/nvcomp_frame_test
+./bin/nvcomp_encode_test
+./bin/nvcomp_decode_test
+UCX_TLS=self,tcp,cuda_copy NIXL_PLUGIN_UCX_SGL_ENABLE=0 ./bin/nvcomp_agent_test
+./bin/nvcomp_engine_test --gtest_filter=-nvcompEngineTest.RepeatedConstructionReleasesDeviceMemory
+NIXL_NVCOMP_TEST_EXCLUSIVE_GPU=1 ./bin/nvcomp_engine_test --gtest_filter=nvcompEngineTest.RepeatedConstructionReleasesDeviceMemory
+
+# WQS plugin unit tests (injected client; need neither hugepages nor a WQS service). The test
+# binary is not installed, so run it from the build tree; libwqs_store.so (wqs_mock) is
+# resolved through ${INSTALL_DIR}/lib. Skipped when the WQS plugin was not built.
+nixl_build_dir="${NIXL_BUILD_DIR:-nixl_build}"
+case "${nixl_build_dir}" in
+    /*) ;;
+    *) nixl_build_dir="${WORKSPACE_DIR}/${nixl_build_dir}" ;;
+esac
+wqs_unit="${nixl_build_dir}/test/gtest/unit/plugins/wqs/wqs_unit"
+if [ -x "${wqs_unit}" ]; then
+    "${wqs_unit}"
+elif [ -f "${NIXL_PLUGIN_DIR}/libplugin_WQS.so" ]; then
+    echo "ERROR: WQS plugin is built but ${wqs_unit} is missing" >&2
+    exit 1
+else
+    echo "WQS plugin not built; skipping WQS unit tests"
+fi
+
+# DOCA telemetry exporter tests: present only when built with the DOCA SDK
+# (TELEMETRY_DOCA). Self-contained - each binds a free loopback port via
+# findFreePort(); the DOCA telemetry exporter libs resolve through ldconfig.
+if [ -x ./bin/doca_test ]; then ./bin/doca_test; fi
+if [ -x ./bin/doca_nixl_test ]; then ./bin/doca_nixl_test; fi
 
 # Run NIXL client-server test
 nixl_test_port=$(get_next_tcp_port)
-
-./bin/nixl_test target 127.0.0.1 "$nixl_test_port"&
-sleep 1
-./bin/nixl_test initiator 127.0.0.1 "$nixl_test_port"
+parallel --line-buffer --halt now,fail=1 ::: "./bin/nixl_test target" "sleep 3 ; ./bin/nixl_test initiator" ::: "127.0.0.1 $nixl_test_port"
 
 echo "${TEXT_YELLOW}==== Disabled tests==="
 echo "./bin/md_streamer disabled"
@@ -110,4 +173,12 @@ echo "./bin/p2p_test disabled"
 echo "./bin/ucx_worker_test disabled"
 echo "${TEXT_CLEAR}"
 
-pkill etcd
+kill -9 $ETCD_PID 2>/dev/null || true
+
+kill -9 $REDIS_PID 2>/dev/null || true
+
+sleep 5
+
+# Sample test for Azure Blob Plugin - should be changed to their gtest
+cd $PREVDIR
+./test_azure.sh

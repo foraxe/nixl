@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -29,9 +29,13 @@
 #include "nixl_params.h"
 #include "nixl_descriptors.h"
 #include "common/nixl_time.h"
+#include "file/file_path_mode.h"
+#include "path_mode_common.h"
 #include <stdexcept>
 #include <cstdio>
 #include <getopt.h>
+#include <csignal>
+#include <sys/resource.h>
 
 namespace {
     const size_t page_size = sysconf(_SC_PAGESIZE);
@@ -58,6 +62,40 @@ namespace {
 
     std::string center_str(const std::string& str) {
         return std::string((line_width - str.length()) / 2, ' ') + str;
+    }
+
+    bool
+    has_supported_test_queue(bool use_uring) {
+        if (use_uring) {
+#ifdef HAVE_LIBURING
+            return true;
+#else
+            return false;
+#endif
+        }
+
+#if defined(HAVE_LINUXAIO) || defined(HAVE_LIBURING)
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    void
+    print_unsupported_test_queue_error(bool use_uring) {
+        std::cerr << "Unsupported POSIX test queue configuration: ";
+        if (use_uring) {
+            std::cerr << "io_uring was requested, but this build does not include liburing support."
+                      << std::endl;
+        } else {
+            std::cerr << "this build does not include Linux AIO or io_uring support." << std::endl;
+#ifdef HAVE_POSIXAIO
+            std::cerr
+                << "POSIX AIO may be available in the plugin, but this test requires Linux AIO "
+                   "or io_uring."
+                << std::endl;
+#endif
+        }
     }
 
     constexpr char default_test_files_dir_path[] = "tmp/testfiles";
@@ -206,7 +244,9 @@ read_write_test (int num_transfers,
         }
     }
     // Initialize NIXL components first
-    nixlAgent agent ("POSIXReadWriteTester", nixlAgentConfig (true));
+    nixlAgentConfig cfg;
+    cfg.useProgThread = true;
+    nixlAgent agent("POSIXReadWriteTester", cfg);
 
     // Set up backend parameters
     nixl_b_params_t params;
@@ -215,8 +255,8 @@ read_write_test (int num_transfers,
         params["use_uring"] = "true";
         params["use_aio"] = "false";
     } else {
-        // Explicitly request AIO
-        params["use_aio"] = "true";
+        // Use the backend's compiled default queue. Startup validation rejects POSIX AIO-only
+        // builds.
         params["use_uring"] = "false";
     }
 
@@ -232,7 +272,7 @@ read_write_test (int num_transfers,
     std::cout << absl::StrFormat ("- Total data: %.2f GB\n",
                                   (float (transfer_size) * num_transfers) / gb_size);
     std::cout << absl::StrFormat ("- Directory: %s\n", test_files_dir_path_abs_path);
-    std::cout << absl::StrFormat ("- Backend: %s\n", use_uring ? "io_uring" : "AIO");
+    std::cout << absl::StrFormat("- Backend: %s\n", use_uring ? "io_uring" : "default");
     std::cout << absl::StrFormat ("- Direct I/O: %s\n", use_direct_io ? "enabled" : "disabled");
     std::cout << std::endl;
     std::cout << line_str << std::endl;
@@ -244,9 +284,12 @@ read_write_test (int num_transfers,
         std::cerr << std::endl << line_str << std::endl;
         std::cerr << center_str("ERROR: Backend Creation Failed") << std::endl;
         std::cerr << line_str << std::endl;
-        std::cerr << "Error creating POSIX backend: " << nixlEnumStrings::statusStr(status) << std::endl;
+        std::cerr << "Error creating POSIX backend: " << nixlEnumStrings::statusStr(status)
+                  << std::endl;
         if (use_uring) {
-            std::cerr << "io_uring was requested but may not be available. Try running without -U flag to use AIO instead." << std::endl;
+            std::cerr << "io_uring was requested but may not be available. Try running without -U "
+                         "flag to use the default queue."
+                      << std::endl;
         }
         std::cerr << std::endl << line_str << std::endl;
         return 1;
@@ -406,6 +449,10 @@ read_write_test (int num_transfers,
             printProgress(float(i + 1) / num_transfers);
         }
 
+        // Release the write request before reusing treq for the read request;
+        // otherwise the write request handle leaks.
+        agent.releaseXferReq(treq);
+
         print_segment_title(phase_title("File to Memory Transfer (Read Test)"));
 
         status = agent.createXferReq (
@@ -496,8 +543,8 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
         params["use_uring"] = "true";
         params["use_aio"] = "false";
     } else {
-        // Explicitly request AIO
-        params["use_aio"] = "true";
+        // Use the backend's compiled default queue. Startup validation rejects POSIX AIO-only
+        // builds.
         params["use_uring"] = "false";
     }
 
@@ -505,7 +552,9 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
 
     // Create POSIX backend first - before allocating any resources
     nixlBackendH *posix = nullptr;
-    nixlAgent agent ("POSIXRepostTester", nixlAgentConfig (true));
+    nixlAgentConfig cfg;
+    cfg.useProgThread = true;
+    nixlAgent agent("POSIXRepostTester", cfg);
     if (agent.createBackend ("POSIX", params, posix) != NIXL_SUCCESS) {
         std::cerr << "Failed to create POSIX backend" << std::endl;
         return 1;
@@ -522,6 +571,10 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
     nixl_xfer_dlist_t file_for_posix_xfer (FILE_SEG);
     std::unique_ptr<nixlBlobDesc[]> ftrans (new nixlBlobDesc[num_transfers]);
 
+    // Own the posix_memalign buffers so they are freed on every exit path.
+    std::vector<std::unique_ptr<void, PosixMemalignDeleter>> dram_addr;
+    dram_addr.reserve(num_transfers);
+
     int file_open_flags = O_RDWR | O_CREAT;
     mode_t file_mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH; // rw-r--r--
     for (int i = 0; i < num_transfers; ++i) {
@@ -530,6 +583,7 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
             std::cerr << "DRAM allocation failed" << std::endl;
             return 1;
         }
+        dram_addr.emplace_back(ptr);
         fill_test_pattern (ptr, repost_test_phrase_1, transfer_size);
 
         // Create test file
@@ -663,6 +717,37 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
         fill_test_pattern ((void *)dram_buf[i].addr, repost_test_phrase_2, transfer_size);
     }
 
+#if defined(HAVE_LIBURING) || defined(HAVE_LINUXAIO)
+    {
+        for (const auto &file : fd) {
+            if (ftruncate(file.fd, 0) != 0) {
+                return 1;
+            }
+        }
+        struct rlimit saved{};
+        if (getrlimit(RLIMIT_FSIZE, &saved) != 0) {
+            return 1;
+        }
+        struct rlimit limit{page_size, saved.rlim_max};
+        if (setrlimit(RLIMIT_FSIZE, &limit) != 0) {
+            return 1;
+        }
+        auto previous_sigxfsz_handler = signal(SIGXFSZ, SIG_IGN);
+        status = agent.postXferReq(treq_write);
+        while (status == NIXL_IN_PROG) {
+            status = agent.getXferStatus(treq_write);
+        }
+        signal(SIGXFSZ, previous_sigxfsz_handler);
+        if (setrlimit(RLIMIT_FSIZE, &saved) != 0) {
+            return 1;
+        }
+        if (status >= 0) {
+            std::cerr << "POSIX short write was not reported" << std::endl;
+            return 1;
+        }
+    }
+#endif
+
     status = agent.postXferReq(treq_write);
     if (status < 0) {
         std::cerr << "Failed to post write transfer request - status: "
@@ -727,6 +812,480 @@ test_posix_repost (std::string test_files_dir_path_abs_path, bool use_uring) {
     return 0;
 }
 
+// Buffers/files for the release test; declared before the agent so in-flight I/O at
+// teardown still targets live memory.
+struct releaseTestBuffers {
+    std::vector<std::unique_ptr<void, PosixMemalignDeleter>> dram_addr;
+    std::vector<tempFile> fd;
+    std::unique_ptr<nixlBlobDesc[]> dram_buf;
+    std::unique_ptr<nixlBlobDesc[]> ftrans;
+    nixl_reg_dlist_t dram_for_posix;
+    nixl_reg_dlist_t file_for_posix;
+    nixl_xfer_dlist_t dram_for_posix_xfer;
+    nixl_xfer_dlist_t file_for_posix_xfer;
+
+    releaseTestBuffers()
+        : dram_for_posix(DRAM_SEG),
+          file_for_posix(FILE_SEG),
+          dram_for_posix_xfer(DRAM_SEG),
+          file_for_posix_xfer(FILE_SEG) {}
+};
+
+static int
+setup_release_test_buffers(const std::string &test_files_dir_path_abs_path,
+                           const std::string &file_infix,
+                           int num_transfers,
+                           size_t transfer_size,
+                           releaseTestBuffers &bufs) {
+    bufs.dram_addr.reserve(num_transfers);
+    bufs.fd.reserve(num_transfers);
+    bufs.dram_buf.reset(new nixlBlobDesc[num_transfers]);
+    bufs.ftrans.reset(new nixlBlobDesc[num_transfers]);
+
+    int file_open_flags = O_RDWR | O_CREAT;
+    mode_t file_mode = S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH; // rw-r--r--
+    for (int i = 0; i < num_transfers; ++i) {
+        void *ptr;
+        if (posix_memalign(&ptr, page_size, transfer_size) != 0) {
+            std::cerr << "DRAM allocation failed" << std::endl;
+            return 1;
+        }
+        bufs.dram_addr.emplace_back(ptr);
+        fill_test_pattern(ptr, read_write_test_phrase, transfer_size);
+
+        std::string file_name = generate_timestamped_filename(test_file_name);
+        std::string file_path =
+            test_files_dir_path_abs_path + "/" + file_name + file_infix + std::to_string(i);
+        try {
+            bufs.fd.emplace_back(file_path, file_open_flags, file_mode);
+        }
+        catch (const std::exception &e) {
+            std::cerr << "Failed to open file: " << file_path << " - " << e.what() << std::endl;
+            return 1;
+        }
+
+        bufs.dram_buf[i].addr = (uintptr_t)(ptr);
+        bufs.dram_buf[i].len = transfer_size;
+        bufs.dram_buf[i].devId = 0;
+        bufs.dram_for_posix.addDesc(bufs.dram_buf[i]);
+        bufs.dram_for_posix_xfer.addDesc(bufs.dram_buf[i]);
+
+        bufs.ftrans[i].addr = 0;
+        bufs.ftrans[i].len = transfer_size;
+        bufs.ftrans[i].devId = bufs.fd[i].fd;
+        bufs.file_for_posix.addDesc(bufs.ftrans[i]);
+        bufs.file_for_posix_xfer.addDesc(bufs.ftrans[i]);
+    }
+
+    return 0;
+}
+
+// Regression test: releasing a NIXL_IN_PROG transfer must be refused, not free the request
+// while queue entries still hold it as their completion callback context.
+// Determinism: no progress thread, and 256 descriptors against the 64-entry poll cap keep
+// the transfer active across the release.
+int
+test_posix_release_active(const std::string &test_files_dir_path_abs_path, bool use_uring) {
+    constexpr int num_transfers = 256;
+    constexpr size_t transfer_size = 128 * 1024; // 128KB
+
+    nixl_b_params_t params;
+    if (use_uring) {
+        params["use_uring"] = "true";
+        params["use_aio"] = "false";
+    } else {
+        params["use_uring"] = "false";
+    }
+
+    print_segment_title("NIXL STORAGE RELEASE-ACTIVE TEST STARTING (POSIX PLUGIN)");
+
+    print_segment_title(phase_title("Allocating and registering buffers"));
+
+    releaseTestBuffers bufs;
+    if (setup_release_test_buffers(
+            test_files_dir_path_abs_path, "_ra_", num_transfers, transfer_size, bufs) != 0) {
+        return 1;
+    }
+
+    // No progress thread: completions are reaped only by explicit polls.
+    nixlAgentConfig cfg;
+    nixlAgent agent("POSIXReleaseActiveTester", cfg);
+    nixlBackendH *posix = nullptr;
+    if (agent.createBackend("POSIX", params, posix) != NIXL_SUCCESS) {
+        std::cerr << "Failed to create POSIX backend" << std::endl;
+        return 1;
+    }
+
+    if (agent.registerMem(bufs.dram_for_posix) != NIXL_SUCCESS) {
+        std::cerr << "Failed to register DRAM memory with NIXL" << std::endl;
+        return 1;
+    }
+    if (agent.registerMem(bufs.file_for_posix) != NIXL_SUCCESS) {
+        std::cerr << "Failed to register file memory with NIXL" << std::endl;
+        return 1;
+    }
+
+    print_segment_title(phase_title("Releasing an in-progress write transfer"));
+
+    nixlXferReqH *treq = nullptr;
+    nixl_status_t status = agent.createXferReq(NIXL_WRITE,
+                                               bufs.dram_for_posix_xfer,
+                                               bufs.file_for_posix_xfer,
+                                               "POSIXReleaseActiveTester",
+                                               treq);
+    if (status != NIXL_SUCCESS) {
+        std::cerr << "Failed to create write transfer request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+
+    status = agent.postXferReq(treq);
+    if (status != NIXL_IN_PROG) {
+        std::cerr << "Expected posted transfer to be NIXL_IN_PROG, got: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        agent.releaseXferReq(treq);
+        return 1;
+    }
+
+    // The backend refuses to free a request with outstanding I/O; treq stays valid.
+    status = agent.releaseXferReq(treq);
+    if (status != NIXL_ERR_REPOST_ACTIVE) {
+        std::cerr << "Expected release of an active transfer to be refused, got: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+    std::cout << "Release of active transfer refused, request stays valid" << std::endl;
+
+    print_segment_title(phase_title("Draining the refused transfer with a second write"));
+
+    // A second write polls the shared queue, reaping the refused transfer's completions and
+    // cancellations (ASAN reports the old delete-on-release here as heap-use-after-free in
+    // ioDoneClb()). The refused release requested cancellation, so part of the first write
+    // may be aborted; the drain write covers every descriptor with identical bytes, keeping
+    // the final file contents deterministic.
+    nixlXferReqH *treq_drain = nullptr;
+    status = agent.createXferReq(NIXL_WRITE,
+                                 bufs.dram_for_posix_xfer,
+                                 bufs.file_for_posix_xfer,
+                                 "POSIXReleaseActiveTester",
+                                 treq_drain);
+    if (status != NIXL_SUCCESS) {
+        std::cerr << "Failed to create drain transfer request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+
+    status = agent.postXferReq(treq_drain);
+    if (status < 0) {
+        std::cerr << "Failed to post drain transfer request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        agent.releaseXferReq(treq_drain);
+        return 1;
+    }
+
+    do {
+        status = agent.getXferStatus(treq_drain);
+        if (status < 0) {
+            std::cerr << "Error during drain transfer - status: "
+                      << nixlEnumStrings::statusStr(status) << std::endl;
+            agent.releaseXferReq(treq_drain);
+            return 1;
+        }
+    } while (status == NIXL_IN_PROG);
+
+    status = agent.releaseXferReq(treq_drain);
+    if (status != NIXL_SUCCESS) {
+        std::cerr << "Failed to release completed drain request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+    std::cout << "Second write completed; refused transfer drained" << std::endl;
+
+    print_segment_title(phase_title("Releasing the drained transfer"));
+
+    // Poll the refused transfer to completion. As long as the agent reports the stored
+    // release error without polling the backend, this loop exits on the first call; the
+    // drain's polls above reap the completions instead. If the agent polls the backend for
+    // real, a partly canceled transfer ends with NIXL_ERR_BACKEND, so the loop only
+    // requires the status to leave NIXL_IN_PROG.
+    do {
+        status = agent.getXferStatus(treq);
+    } while (status == NIXL_IN_PROG);
+
+    // All I/Os of the first transfer have completed, so the release now succeeds.
+    status = agent.releaseXferReq(treq);
+    if (status != NIXL_SUCCESS) {
+        std::cerr << "Failed to release the drained request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+    std::cout << "Release after completion: OK" << std::endl;
+
+    print_segment_title(phase_title("Read-back validation"));
+
+    for (int i = 0; i < num_transfers; ++i) {
+        clear_buffer(bufs.dram_addr[i].get(), transfer_size);
+    }
+
+    nixlXferReqH *treq_read = nullptr;
+    status = agent.createXferReq(NIXL_READ,
+                                 bufs.dram_for_posix_xfer,
+                                 bufs.file_for_posix_xfer,
+                                 "POSIXReleaseActiveTester",
+                                 treq_read);
+    if (status != NIXL_SUCCESS) {
+        std::cerr << "Failed to create read transfer request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        return 1;
+    }
+
+    status = agent.postXferReq(treq_read);
+    if (status < 0) {
+        std::cerr << "Failed to post read transfer request - status: "
+                  << nixlEnumStrings::statusStr(status) << std::endl;
+        agent.releaseXferReq(treq_read);
+        return 1;
+    }
+
+    do {
+        status = agent.getXferStatus(treq_read);
+        if (status < 0) {
+            std::cerr << "Error during read transfer - status: "
+                      << nixlEnumStrings::statusStr(status) << std::endl;
+            agent.releaseXferReq(treq_read);
+            return 1;
+        }
+    } while (status == NIXL_IN_PROG);
+    agent.releaseXferReq(treq_read);
+
+    std::unique_ptr<char[]> expected_buffer = std::make_unique<char[]>(transfer_size);
+    fill_test_pattern(expected_buffer.get(), read_write_test_phrase, transfer_size);
+    for (int i = 0; i < num_transfers; ++i) {
+        if (memcmp(bufs.dram_addr[i].get(), expected_buffer.get(), transfer_size) != 0) {
+            std::cerr << "DRAM buffer " << i << " validation failed" << std::endl;
+            return 1;
+        }
+    }
+    std::cout << "Read-back and validation: OK" << std::endl;
+
+    agent.deregisterMem(bufs.file_for_posix);
+    agent.deregisterMem(bufs.dram_for_posix);
+
+    return 0;
+}
+
+// Path-mode parser unit checks (POSIX-only since it owns parsePathMeta tests).
+static void
+checkPathModeParser() {
+    using nixl::parsePathMeta;
+    {
+        const auto s = parsePathMeta("ro:/tmp/x");
+        assert(s && s->path == "/tmp/x" && s->flags == O_RDONLY);
+    }
+    {
+        const auto s = parsePathMeta("rw:/tmp/x");
+        assert(s && s->flags == O_RDWR);
+    }
+    {
+        const auto s = parsePathMeta("rw,direct:/tmp/x");
+        assert(s && s->flags == (O_RDWR | O_DIRECT));
+    }
+    {
+        const auto s = parsePathMeta("ro,direct,sync,noatime:/tmp/x");
+        assert(s && s->flags == (O_RDONLY | O_DIRECT | O_SYNC | O_NOATIME));
+    }
+    {
+        const auto s = parsePathMeta("rw,create:/tmp/x");
+        assert(s && s->flags == (O_RDWR | O_CREAT) && s->mode == 0644);
+    }
+    assert(!parsePathMeta("").has_value());
+    assert(!parsePathMeta("no-colon").has_value());
+    assert(!parsePathMeta("ro:").has_value());
+    assert(!parsePathMeta("xx:/tmp/x").has_value());
+    assert(!parsePathMeta("rw,foo:/tmp/x").has_value());
+    assert(!parsePathMeta("kv-0042.bin").has_value());
+    std::cout << "parsePathMeta: OK" << std::endl;
+}
+
+// `rw,create:` should produce a new file at registerMem.
+static int
+runPathModeCreateCheck() {
+    constexpr const char *kCreateFile = "/tmp/nixl_posix_path_mode_create.bin";
+    std::remove(kCreateFile);
+    nixlAgentConfig cfg;
+    nixlAgent agent("POSIXPathModeCreate", cfg);
+    nixl_b_params_t params;
+    nixlBackendH *be = nullptr;
+    if (agent.createBackend("POSIX", params, be) != NIXL_SUCCESS) {
+        return 1;
+    }
+    nixl_reg_dlist_t d(FILE_SEG);
+    nixlBlobDesc desc;
+    desc.addr = 0;
+    desc.len = 4096;
+    desc.devId = 0;
+    desc.metaInfo = std::string("rw,create:") + kCreateFile;
+    d.addDesc(desc);
+    if (agent.registerMem(d) != NIXL_SUCCESS) {
+        return 1;
+    }
+    if (!std::filesystem::exists(kCreateFile)) {
+        return 1;
+    }
+    agent.deregisterMem(d);
+    std::remove(kCreateFile);
+    std::cout << "O_CREAT path-mode: OK" << std::endl;
+    return 0;
+}
+
+// Path-mode requires a unique devId per file: reused devId rejected, distinct OK (addr differs so
+// the dup-descriptor check is not what rejects).
+static int
+runPathModeUniqueDevIdCheck() {
+    constexpr const char *kFileA = "/tmp/nixl_posix_path_mode_devid_a.bin";
+    constexpr const char *kFileB = "/tmp/nixl_posix_path_mode_devid_b.bin";
+    for (const char *p : {kFileA, kFileB}) {
+        if (auto *f = std::fopen(p, "wb")) {
+            std::fputc(0, f);
+            std::fclose(f);
+        } else {
+            return 1;
+        }
+    }
+    auto cleanup = [&]() {
+        std::remove(kFileA);
+        std::remove(kFileB);
+    };
+
+    nixlAgentConfig cfg;
+    nixlAgent agent("POSIXPathModeDevId", cfg);
+    nixl_b_params_t params;
+    nixlBackendH *be = nullptr;
+    if (agent.createBackend("POSIX", params, be) != NIXL_SUCCESS) {
+        cleanup();
+        return 1;
+    }
+
+    auto pathDesc = [](const char *p, uint64_t devid, uintptr_t addr) {
+        nixlBlobDesc d;
+        d.addr = addr;
+        d.len = 4096;
+        d.devId = devid;
+        d.metaInfo = std::string("rw:") + p;
+        return d;
+    };
+
+    // Two different files sharing one devId within a single list: rejected.
+    {
+        nixl_reg_dlist_t d(FILE_SEG);
+        d.addDesc(pathDesc(kFileA, 0, 0));
+        d.addDesc(pathDesc(kFileB, 0, 4096));
+        if (agent.registerMem(d) == NIXL_SUCCESS) {
+            agent.deregisterMem(d);
+            std::cerr << "path-mode duplicate devId (within list) was not rejected" << std::endl;
+            cleanup();
+            return 1;
+        }
+    }
+
+    // devId reused across registrations: rejected, the first stays valid, and the devId
+    // is reusable for a different file once the first is deregistered.
+    {
+        nixl_reg_dlist_t a(FILE_SEG);
+        a.addDesc(pathDesc(kFileA, 0, 0));
+        if (agent.registerMem(a) != NIXL_SUCCESS) {
+            cleanup();
+            return 1;
+        }
+
+        nixl_reg_dlist_t b(FILE_SEG);
+        b.addDesc(pathDesc(kFileB, 0, 4096));
+        if (agent.registerMem(b) == NIXL_SUCCESS) {
+            agent.deregisterMem(b);
+            agent.deregisterMem(a);
+            std::cerr << "path-mode duplicate devId (across calls) was not rejected" << std::endl;
+            cleanup();
+            return 1;
+        }
+
+        agent.deregisterMem(a);
+        nixl_reg_dlist_t b2(FILE_SEG);
+        b2.addDesc(pathDesc(kFileB, 0, 0));
+        if (agent.registerMem(b2) != NIXL_SUCCESS) {
+            std::cerr << "devId not freed on deregister" << std::endl;
+            cleanup();
+            return 1;
+        }
+        agent.deregisterMem(b2);
+    }
+
+    // Distinct devIds: both files register together.
+    {
+        nixl_reg_dlist_t d(FILE_SEG);
+        d.addDesc(pathDesc(kFileA, 0, 0));
+        d.addDesc(pathDesc(kFileB, 1, 0));
+        if (agent.registerMem(d) != NIXL_SUCCESS) {
+            std::cerr << "distinct devIds rejected" << std::endl;
+            cleanup();
+            return 1;
+        }
+        agent.deregisterMem(d);
+    }
+
+    cleanup();
+    std::cout << "path-mode unique devId: OK" << std::endl;
+    return 0;
+}
+
+// fd-mode (devId is a real fd, metaInfo not path-mode) is NOT subject to the unique-devId
+// rule, so one fd may back several descriptors (e.g. different offsets in the same file).
+static int
+runFdModeReuseCheck() {
+    constexpr const char *kFile = "/tmp/nixl_posix_fd_mode_reuse.bin";
+    const int fd = open(kFile, O_RDWR | O_CREAT, 0644);
+    if (fd < 0) {
+        return 1;
+    }
+    auto cleanup = [&]() {
+        close(fd);
+        std::remove(kFile);
+    };
+
+    nixlAgentConfig cfg;
+    nixlAgent agent("POSIXFdModeReuse", cfg);
+    nixl_b_params_t params;
+    nixlBackendH *be = nullptr;
+    if (agent.createBackend("POSIX", params, be) != NIXL_SUCCESS) {
+        cleanup();
+        return 1;
+    }
+
+    auto fdDesc = [&](uintptr_t addr) {
+        nixlBlobDesc d;
+        d.addr = addr;
+        d.len = 4096;
+        d.devId = static_cast<uint64_t>(fd); // fd-mode: devId is the open fd
+        d.metaInfo = ""; // not path-mode
+        return d;
+    };
+
+    // Same fd (devId) under two descriptors at different offsets must register, not be
+    // rejected as a duplicate path-mode devId.
+    nixl_reg_dlist_t d(FILE_SEG);
+    d.addDesc(fdDesc(0));
+    d.addDesc(fdDesc(4096));
+    if (agent.registerMem(d) != NIXL_SUCCESS) {
+        std::cerr << "fd-mode devId reuse was wrongly rejected" << std::endl;
+        cleanup();
+        return 1;
+    }
+    agent.deregisterMem(d);
+
+    cleanup();
+    std::cout << "fd-mode devId reuse: OK" << std::endl;
+    return 0;
+}
+
 int
 main (int argc, char *argv[]) {
     if (page_size <= 0) {
@@ -742,8 +1301,9 @@ main (int argc, char *argv[]) {
     std::string test_files_dir_path = default_test_files_dir_path;
     bool use_direct_io = false;
     bool use_uring = false;
+    bool run_path_mode_smoke = true;
 
-    while ((opt = getopt (argc, argv, "n:s:d:DUh")) != -1) {
+    while ((opt = getopt(argc, argv, "n:s:d:DUPh")) != -1) {
         switch (opt) {
         case 'n':
             num_transfers = std::stoi (optarg);
@@ -760,11 +1320,14 @@ main (int argc, char *argv[]) {
         case 'U':
             use_uring = true;
             break;
+        case 'P':
+            run_path_mode_smoke = false;
+            break;
         case 'h':
         default:
-            std::cout << absl::StrFormat ("Usage: %s [-n num_transfers] [-s transfer_size] [-d "
-                                          "test_files_dir_path] [-D] [-U]",
-                                          argv[0])
+            std::cout << absl::StrFormat("Usage: %s [-n num_transfers] [-s transfer_size] [-d "
+                                         "test_files_dir_path] [-D] [-U] [-P]",
+                                         argv[0])
                       << std::endl;
             std::cout << absl::StrFormat (
                              "  -n num_transfers      Number of transfers (default: %d)",
@@ -775,14 +1338,39 @@ main (int argc, char *argv[]) {
                        "  -s transfer_size      Size of each transfer in bytes (default: %zu)",
                        default_transfer_size)
                 << std::endl;
-            std::cout << absl::StrFormat ("  -d test_files_dir_path Directory for test files, "
-                                          "strongly recommended to use nvme device (default: %s)",
-                                          default_test_files_dir_path)
+            std::cout << absl::StrFormat("  -d test_files_dir_path Directory for test files, "
+                                         "strongly recommended to use nvme device (default: %s)",
+                                         default_test_files_dir_path)
                       << std::endl;
             std::cout << absl::StrFormat ("  -D Use O_DIRECT for file I/O") << std::endl;
-            std::cout << absl::StrFormat ("  -U Use io_uring backend instead of AIO") << std::endl;
+            std::cout << absl::StrFormat("  -U Explicitly use the io_uring backend") << std::endl;
+            std::cout << absl::StrFormat("  -P Skip path-mode smoke (enabled by default)")
+                      << std::endl;
             std::cout << absl::StrFormat ("  -h Show this help message") << std::endl;
             return (opt == 'h') ? 0 : 1;
+        }
+    }
+
+    if (!has_supported_test_queue(use_uring)) {
+        print_unsupported_test_queue_error(use_uring);
+        return 1;
+    }
+
+    if (run_path_mode_smoke) {
+        checkPathModeParser();
+        if (int rc = runPathModeCreateCheck(); rc != 0) {
+            return rc;
+        }
+        if (int rc = runPathModeUniqueDevIdCheck(); rc != 0) {
+            return rc;
+        }
+        if (int rc = runFdModeReuseCheck(); rc != 0) {
+            return rc;
+        }
+        if (int rc = nixl_test::runPathModeSmoke(
+                "POSIXPathModeSmoke", "POSIX", "/tmp/nixl_posix_path_mode_smoke.bin", 4096);
+            rc != 0) {
+            return rc;
         }
     }
 
@@ -806,6 +1394,15 @@ main (int argc, char *argv[]) {
     ret = test_posix_repost (test_files_dir_path_abs_path, use_uring);
     if (ret != 0) {
         std::cerr << "Repost Test failed" << std::endl;
+        return 1;
+    }
+
+    // Reset phase number for release-active test
+    phase_num = 1;
+
+    ret = test_posix_release_active(test_files_dir_path_abs_path, use_uring);
+    if (ret != 0) {
+        std::cerr << "Release-Active Test failed" << std::endl;
         return 1;
     }
 

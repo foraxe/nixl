@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,9 +17,13 @@
 
 #include <gtest/gtest.h>
 
+#include "backend/backend_plugin.h"
 #include "common.h"
 #include "nixl.h"
 #include "plugin_manager.h"
+#if defined(NIXL_TRACE_ENABLED)
+#include "tracing/core/trace_plugin_loader.h"
+#endif
 
 namespace gtest {
 namespace plugin_manager {
@@ -38,21 +42,22 @@ const PluginDesc ucx_plugin_desc{.name = "UCX",
                                  .type = PluginDesc::PluginType::Real};
 const PluginDesc gds_plugin_desc{.name = "GDS",
                                  .type = PluginDesc::PluginType::Real};
-const PluginDesc ucx_mo_plugin_desc{
-    .name = "UCX_MO", .type = PluginDesc::PluginType::Real};
+#ifdef HAVE_LIBFABRIC
+const PluginDesc libfabric_plugin_desc{.name = "LIBFABRIC", .type = PluginDesc::PluginType::Real};
+#endif
 
 class LoadSinglePluginTestFixture
     : public testing::TestWithParam<PluginDesc> {
 protected:
   nixlPluginManager &plugin_manager_ = nixlPluginManager::getInstance();
-  std::shared_ptr<const nixlPluginHandle> plugin_handle_;
+  std::shared_ptr<const nixlBackendPluginHandle> plugin_handle_;
 
   void SetUp() override {
 #if !TEST_ALL_PLUGINS
     if (GetParam().type == PluginDesc::PluginType::Real)
       GTEST_SKIP();
 #endif
-    plugin_handle_ = plugin_manager_.loadPlugin(GetParam().name);
+    plugin_handle_ = plugin_manager_.loadBackendPlugin(GetParam().name);
   }
 
   void TearDown() override {
@@ -60,7 +65,7 @@ protected:
     if (GetParam().type == PluginDesc::PluginType::Real)
       return;
 #endif
-    plugin_manager_.unloadPlugin(GetParam().name);
+    plugin_manager_.unloadBackendPluginForUnitTest(GetParam().name);
   }
 
   /* Returns true if the plugin was successfully loaded, otherwise false. */
@@ -71,7 +76,7 @@ class LoadMultiplePluginsTestFixture
     : public testing::TestWithParam<std::vector<PluginDesc>> {
 protected:
   nixlPluginManager &plugin_manager_ = nixlPluginManager::getInstance();
-  std::vector<std::shared_ptr<const nixlPluginHandle>> plugin_handles_;
+  std::vector<std::shared_ptr<const nixlBackendPluginHandle>> plugin_handles_;
 
   void SetUp() override {
     for (const auto &plugin : GetParam()) {
@@ -79,7 +84,7 @@ protected:
       if (plugin.type == PluginDesc::PluginType::Real)
         continue;
 #endif
-      plugin_handles_.push_back(plugin_manager_.loadPlugin(plugin.name));
+      plugin_handles_.push_back(plugin_manager_.loadBackendPlugin(plugin.name));
     }
   }
 
@@ -89,7 +94,7 @@ protected:
       if (plugin.type == PluginDesc::PluginType::Real)
         continue;
 #endif
-      plugin_manager_.unloadPlugin(plugin.name);
+      plugin_manager_.unloadBackendPluginForUnitTest(plugin.name);
     }
   }
 
@@ -97,9 +102,10 @@ protected:
    * Returns true if all the plugins were successfully loaded, otherwise false.
    */
   bool AreAllLoaded() {
-    return all_of(
-        plugin_handles_.begin(), plugin_handles_.end(),
-        [](std::shared_ptr<const nixlPluginHandle> ptr) { return ptr != nullptr; });
+      return all_of(
+          plugin_handles_.begin(),
+          plugin_handles_.end(),
+          [](std::shared_ptr<const nixlBackendPluginHandle> ptr) { return ptr != nullptr; });
   }
 };
 
@@ -110,13 +116,13 @@ protected:
   std::set<std::string> loaded_plugins_;
 
   void SetUp() override {
-    for (const auto &plugin : plugin_manager_.getLoadedPluginNames())
-      prev_plugins_.insert(plugin);
+      for (const auto &plugin : plugin_manager_.getLoadedBackendPluginNames())
+          prev_plugins_.insert(plugin);
   }
 
   void TearDown() override {
     for (const auto &plugin : loaded_plugins_)
-      plugin_manager_.unloadPlugin(plugin);
+        plugin_manager_.unloadBackendPluginForUnitTest(plugin);
   }
 
   /*
@@ -130,14 +136,14 @@ protected:
     if (loaded_plugins_.find(name) != loaded_plugins_.end())
       return false;
     loaded_plugins_.insert(name);
-    return plugin_manager_.loadPlugin(name) != nullptr;
+    return plugin_manager_.loadBackendPlugin(name) != nullptr;
   }
 
   /* Unload a plugin from plugin manager if it was loaded during this test. */
   void UnloadPlugin(std::string name) {
     if (loaded_plugins_.find(name) == loaded_plugins_.end())
       return;
-    plugin_manager_.unloadPlugin(name);
+    plugin_manager_.unloadBackendPluginForUnitTest(name);
     loaded_plugins_.erase(name);
   }
 
@@ -145,15 +151,16 @@ protected:
    * Returns true if the only non static plugins are similar to the loaded ones,
    * otherwise false.
    */
-  bool HasOnlyLoadedPlugins() {
-    const auto &pm_loaded = plugin_manager_.getLoadedPluginNames();
-    for (const auto &pm_loaded_plugin : pm_loaded) {
-      if ((prev_plugins_.find(pm_loaded_plugin) == prev_plugins_.end()) &&
-          (loaded_plugins_.find(pm_loaded_plugin) == loaded_plugins_.end()))
-        return false;
-    }
+  bool
+  HasOnlyLoadedPlugins() {
+      const auto &pm_loaded = plugin_manager_.getLoadedBackendPluginNames();
+      for (const auto &pm_loaded_plugin : pm_loaded) {
+          if ((prev_plugins_.find(pm_loaded_plugin) == prev_plugins_.end()) &&
+              (loaded_plugins_.find(pm_loaded_plugin) == loaded_plugins_.end()))
+              return false;
+      }
 
-    return true;
+      return true;
   }
 };
 
@@ -169,6 +176,81 @@ TEST_F(LoadedPluginTestFixture, NoLoadedPluginsTest) {
   EXPECT_TRUE(HasOnlyLoadedPlugins());
 }
 
+TEST_F(LoadedPluginTestFixture, DeferredDiscoveryTest) {
+    auto mock = GetMockBackendName();
+    auto avail = plugin_manager_.getAvailBackendPluginNames();
+    auto loaded = plugin_manager_.getLoadedBackendPluginNames();
+
+    // Available plugins should include discovered-but-not-loaded ones
+    EXPECT_GT(avail.size(), loaded.size());
+    EXPECT_NE(std::find(avail.begin(), avail.end(), mock), avail.end());
+    EXPECT_EQ(std::find(loaded.begin(), loaded.end(), mock), loaded.end());
+
+    // After loading, it should appear in both
+    EXPECT_TRUE(LoadPlugin(mock));
+    loaded = plugin_manager_.getLoadedBackendPluginNames();
+    EXPECT_NE(std::find(loaded.begin(), loaded.end(), mock), loaded.end());
+
+    // After unloading, still available (discovered on disk) but not loaded
+    UnloadPlugin(mock);
+    loaded = plugin_manager_.getLoadedBackendPluginNames();
+    EXPECT_EQ(std::find(loaded.begin(), loaded.end(), mock), loaded.end());
+    avail = plugin_manager_.getAvailBackendPluginNames();
+    EXPECT_NE(std::find(avail.begin(), avail.end(), mock), avail.end());
+}
+
+TEST_F(LoadedPluginTestFixture, StaleTelemetryPluginApiVersionIsRejected) {
+    const LogIgnoreGuard lig_mismatch("Plugin API version mismatch");
+    const LogIgnoreGuard lig_missing("Plugin file does not exist");
+
+    EXPECT_EQ(plugin_manager_.loadTelemetryPlugin("mock_stale"), nullptr);
+    EXPECT_GE(lig_mismatch.getIgnoredCount(), 1u);
+}
+
+#if defined(NIXL_TRACE_ENABLED)
+TEST_F(LoadedPluginTestFixture, StaleTracePluginApiVersionIsRejected) {
+    const LogIgnoreGuard lig_mismatch("Plugin API version mismatch");
+
+    EXPECT_EQ(nixl::trace::loadTracePlugin("mock_stale"), nullptr);
+    EXPECT_GE(lig_mismatch.getIgnoredCount(), 1u);
+}
+
+TEST_F(LoadedPluginTestFixture, StaleTraceCorePluginApiVersionIsRejected) {
+    const LogIgnoreGuard lig_mismatch("Plugin API version mismatch");
+
+    EXPECT_EQ(nixl::trace::loadTraceCorePlugin("core_mock_stale"), nullptr);
+    EXPECT_GE(lig_mismatch.getIgnoredCount(), 1u);
+}
+
+TEST_F(LoadedPluginTestFixture, AbsentTraceCorePluginIsNotLoaded) {
+    EXPECT_EQ(nixl::trace::loadTraceCorePlugin("core_absent"), nullptr);
+}
+
+TEST_F(LoadedPluginTestFixture, TraceCorePluginIsLoadedOnce) {
+    const auto core = nixl::trace::loadTraceCorePlugin();
+    ASSERT_NE(core, nullptr);
+    EXPECT_EQ(nixl::trace::loadTraceCorePlugin(), core);
+}
+#endif
+
+TEST_F(LoadedPluginTestFixture, StalePluginApiVersionIsRejected) {
+    const LogIgnoreGuard lig_mismatch("Plugin API version mismatch");
+    const LogIgnoreGuard lig_missing("Plugin file does not exist");
+
+    const auto avail = plugin_manager_.getAvailBackendPluginNames();
+    ASSERT_NE(std::find(avail.begin(), avail.end(), "MOCK_STALE_BACKEND"), avail.end());
+
+    EXPECT_EQ(plugin_manager_.loadBackendPlugin("MOCK_STALE_BACKEND"), nullptr);
+
+    const auto loaded = plugin_manager_.getLoadedBackendPluginNames();
+    EXPECT_EQ(std::find(loaded.begin(), loaded.end(), "MOCK_STALE_BACKEND"), loaded.end());
+}
+
+TEST_F(LoadedPluginTestFixture, CurrentPluginApiVersionIsAccepted) {
+    EXPECT_TRUE(LoadPlugin(GetMockBackendName()));
+    EXPECT_EQ(NIXL_PLUGIN_API_VERSION, 5);
+}
+
 TEST_F(LoadedPluginTestFixture, LoadSinglePluginTest) {
     EXPECT_TRUE(LoadPlugin(GetMockBackendName()));
     EXPECT_TRUE(HasOnlyLoadedPlugins());
@@ -178,6 +260,27 @@ TEST_F(LoadedPluginTestFixture, LoadUnloadSimplePluginTest) {
     EXPECT_TRUE(LoadPlugin(GetMockBackendName()));
     UnloadPlugin(GetMockBackendName());
     EXPECT_TRUE(HasOnlyLoadedPlugins());
+}
+
+TEST_F(LoadedPluginTestFixture, LibfabricPluginAdvertisesPostThreadOptions) {
+#if defined(HAVE_LIBFABRIC) && TEST_ALL_PLUGINS
+    auto plugin_handle = plugin_manager_.getBackendPlugin("LIBFABRIC");
+    if (!plugin_handle) {
+        plugin_handle = plugin_manager_.loadBackendPlugin("LIBFABRIC");
+        if (plugin_handle) {
+            loaded_plugins_.insert("LIBFABRIC");
+        }
+    }
+    ASSERT_NE(plugin_handle, nullptr);
+
+    const auto backend_options = plugin_handle->getBackendOptions();
+    ASSERT_NE(backend_options.find("num_threads"), backend_options.end());
+    ASSERT_NE(backend_options.find("split_batch_size"), backend_options.end());
+    EXPECT_EQ(backend_options.at("num_threads"), "0");
+    EXPECT_EQ(backend_options.at("split_batch_size"), "1024");
+#else
+    GTEST_SKIP();
+#endif
 }
 
 /* Load single plugins tests instantiations. */
@@ -191,30 +294,16 @@ INSTANTIATE_TEST_SUITE_P(UcxLoadPluginInstantiation,
 INSTANTIATE_TEST_SUITE_P(GdsLoadPluginInstantiation,
                          LoadSinglePluginTestFixture,
                          testing::Values(gds_plugin_desc));
-INSTANTIATE_TEST_SUITE_P(UcxMoLoadPluginInstantiation,
+#ifdef HAVE_LIBFABRIC
+INSTANTIATE_TEST_SUITE_P(LibfabricLoadPluginInstantiation,
                          LoadSinglePluginTestFixture,
-                         testing::Values(ucx_mo_plugin_desc));
+                         testing::Values(libfabric_plugin_desc));
+#endif
 
 /* Load multiple plugins tests instantiations. */
 INSTANTIATE_TEST_SUITE_P(UcxGdsLoadMultiplePluginInstantiation,
                          LoadMultiplePluginsTestFixture,
                          testing::Values(std::vector<PluginDesc>{
                              ucx_plugin_desc, gds_plugin_desc}));
-INSTANTIATE_TEST_SUITE_P(UcxUcxMoLoadMultiplePluginInstantiation,
-                         LoadMultiplePluginsTestFixture,
-                         testing::Values(std::vector<PluginDesc>{
-                             ucx_plugin_desc,
-                             ucx_mo_plugin_desc}));
-INSTANTIATE_TEST_SUITE_P(GdsUcxMoLoadMultiplePluginInstantiation,
-                         LoadMultiplePluginsTestFixture,
-                         testing::Values(std::vector<PluginDesc>{
-                             gds_plugin_desc,
-                             ucx_mo_plugin_desc}));
-INSTANTIATE_TEST_SUITE_P(UcxGdsUcxMoLoadMultiplePluginInstantiation,
-                         LoadMultiplePluginsTestFixture,
-                         testing::Values(std::vector<PluginDesc>{
-                             ucx_plugin_desc, gds_plugin_desc,
-                             ucx_mo_plugin_desc}));
-
 } // namespace plugin_manager
 } // namespace gtest

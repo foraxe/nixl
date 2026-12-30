@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,6 +19,7 @@
 #include <iostream>
 #include <iomanip>
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <stack>
@@ -27,6 +28,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <random>
+#include "absl/log/globals.h"
+#include "absl/log/log_sink_registry.h"
 
 namespace gtest {
 
@@ -46,20 +49,36 @@ void ScopedEnv::addVar(const std::string &name, const std::string &value)
 }
 
 void
+ScopedEnv::unsetVar(const std::string &name) {
+    m_vars.emplace(name, std::nullopt);
+}
+
+void
 ScopedEnv::popVar() {
     m_vars.pop();
 }
 
-ScopedEnv::Variable::Variable(const std::string &name, const std::string &value)
-    : m_name(name)
-{
+// Pop in reverse order: destroying m_vars directly runs front first, which
+// restores a variable set more than once to an intermediate value.
+ScopedEnv::~ScopedEnv() {
+    while (!m_vars.empty()) {
+        m_vars.pop();
+    }
+}
+
+ScopedEnv::Variable::Variable(const std::string &name, const std::optional<std::string> &value)
+    : m_name(name) {
     const char* backup = getenv(name.c_str());
 
     if (backup != nullptr) {
         m_prev_value = backup;
     }
 
-    setenv(name.c_str(), value.c_str(), 1);
+    if (value) {
+        setenv(name.c_str(), value->c_str(), 1);
+    } else {
+        unsetenv(name.c_str());
+    }
 }
 
 ScopedEnv::Variable::Variable(Variable &&other)
@@ -131,6 +150,123 @@ PortAllocator::next_tcp_port() {
 
     throw std::runtime_error("No port available in range: " + std::to_string(instance._min_port) +
                              " - " + std::to_string(instance._max_port));
+}
+
+namespace {
+    std::mutex log_problem_mutex;
+    size_t global_problem_count = 0;
+    std::list<log_ignore_entry_t> log_problem_ignore;
+
+} // namespace
+
+LogIgnoreGuard::LogIgnoreGuard(const std::regex &rx) {
+    const std::lock_guard lock(log_problem_mutex);
+    log_problem_ignore.emplace_front(rx, 0);
+    iter_ = log_problem_ignore.begin();
+}
+
+LogIgnoreGuard::LogIgnoreGuard(const std::string &rx)
+    : LogIgnoreGuard(std::regex(rx, std::regex_constants::extended)) {}
+
+LogIgnoreGuard::~LogIgnoreGuard() {
+    const std::lock_guard lock(log_problem_mutex);
+    log_problem_ignore.erase(iter_);
+}
+
+size_t
+LogIgnoreGuard::getIgnoredCount() const noexcept {
+    const std::lock_guard lock(log_problem_mutex);
+    return iter_->second;
+}
+
+LogProblemCounter::LogProblemCounter() {
+    absl::AddLogSink(static_cast<absl::LogSink *>(this));
+}
+
+LogProblemCounter::~LogProblemCounter() {
+    absl::RemoveLogSink(static_cast<absl::LogSink *>(this));
+}
+
+size_t
+LogProblemCounter::getProblemCount() noexcept {
+    const std::lock_guard lock(log_problem_mutex);
+    return global_problem_count;
+}
+
+void
+LogProblemCounter::Send(const absl::LogEntry &entry) {
+    if (entry.log_severity() == absl::LogSeverity::kInfo) {
+        return;
+    }
+
+    bool matched = false;
+    const std::string msg(entry.text_message());
+    {
+        const std::lock_guard lock(log_problem_mutex);
+        for (auto &[rx, count] : log_problem_ignore) {
+            if (std::regex_search(msg, rx)) {
+                matched = true;
+                ++count;
+            }
+        }
+
+        if (matched) {
+            return;
+        }
+
+        ++global_problem_count;
+    }
+
+    std::cerr << "ATTENTION: Unexpected NIXL warning or error detected!" << std::endl;
+    std::cerr << "ATTENTION: Message is '" << msg << '\'' << std::endl;
+}
+
+LogMessageCounter::LogMessageCounter(std::string_view needle)
+    : needle_(needle),
+      minLogLevel_(absl::MinLogLevel()) {
+    absl::SetMinLogLevel(absl::LogSeverityAtLeast::kInfo);
+    absl::AddLogSink(static_cast<absl::LogSink *>(this));
+}
+
+LogMessageCounter::~LogMessageCounter() {
+    absl::RemoveLogSink(static_cast<absl::LogSink *>(this));
+    absl::SetMinLogLevel(minLogLevel_);
+}
+
+size_t
+LogMessageCounter::count() const noexcept {
+    return count_.load(std::memory_order_relaxed);
+}
+
+void
+LogMessageCounter::Send(const absl::LogEntry &entry) {
+    if (entry.text_message().find(needle_) != std::string_view::npos) {
+        count_.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+static std::vector<uint8_t>
+payloadBytes(size_t size, uint32_t index, uint32_t seed) {
+    assert(size >= sizeof(index) + sizeof(seed));
+    std::vector<uint8_t> bytes(size);
+    for (size_t i = 0; i < size; ++i) {
+        bytes[i] = static_cast<uint8_t>(seed + index + i);
+    }
+    std::memcpy(bytes.data(), &index, sizeof(index));
+    std::memcpy(bytes.data() + sizeof(index), &seed, sizeof(seed));
+    return bytes;
+}
+
+void
+fillPayload(void *addr, size_t size, uint32_t index, uint32_t seed) {
+    const auto bytes = payloadBytes(size, index, seed);
+    std::memcpy(addr, bytes.data(), bytes.size());
+}
+
+bool
+checkPayload(const void *addr, size_t size, uint32_t index, uint32_t seed) {
+    const auto bytes = payloadBytes(size, index, seed);
+    return std::memcmp(addr, bytes.data(), bytes.size()) == 0;
 }
 
 } // namespace gtest

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -53,26 +53,27 @@ use bindings::{
     nixl_capi_mem_type_t, nixl_capi_mem_type_to_string, nixl_capi_notif_map_clear,
     nixl_capi_notif_map_get_agent_at, nixl_capi_notif_map_get_notif,
     nixl_capi_notif_map_get_notifs_size, nixl_capi_notif_map_size, nixl_capi_opt_args_add_backend,
-    nixl_capi_opt_args_get_has_notif, nixl_capi_opt_args_get_notif_msg,
-    nixl_capi_opt_args_get_skip_desc_merge, nixl_capi_opt_args_set_has_notif,
-    nixl_capi_opt_args_set_notif_msg, nixl_capi_opt_args_set_skip_desc_merge,
+    nixl_capi_opt_args_get_custom_param, nixl_capi_opt_args_get_has_notif,
+    nixl_capi_opt_args_get_notif_msg, nixl_capi_opt_args_get_skip_desc_merge,
+    nixl_capi_opt_args_get_trace_baggage, nixl_capi_opt_args_get_trace_context,
+    nixl_capi_opt_args_set_custom_param, nixl_capi_opt_args_set_trace_baggage,
+    nixl_capi_opt_args_set_has_notif, nixl_capi_opt_args_set_notif_msg,
+    nixl_capi_opt_args_set_skip_desc_merge, nixl_capi_opt_args_set_trace_context,
     nixl_capi_params_create_iterator, nixl_capi_params_destroy_iterator, nixl_capi_params_is_empty,
     nixl_capi_params_iterator_next, nixl_capi_post_xfer_req, nixl_capi_reg_dlist_add_desc,
-    nixl_capi_reg_dlist_clear, nixl_capi_reg_dlist_len,
-    nixl_capi_reg_dlist_resize, nixl_capi_register_mem, nixl_capi_string_list_get,
+    nixl_capi_reg_dlist_clear, nixl_capi_register_mem, nixl_capi_string_list_get,
     nixl_capi_string_list_size, nixl_capi_xfer_dlist_add_desc, nixl_capi_xfer_dlist_clear,
-    nixl_capi_xfer_dlist_len, nixl_capi_xfer_dlist_resize,
-    nixl_capi_agent_make_connection, nixl_capi_reg_dlist_get_type, nixl_capi_reg_dlist_desc_count,
-    nixl_capi_reg_dlist_trim, nixl_capi_reg_dlist_rem_desc, nixl_capi_reg_dlist_print,
-    nixl_capi_xfer_dlist_get_type, nixl_capi_xfer_dlist_desc_count,
-    nixl_capi_xfer_dlist_trim, nixl_capi_xfer_dlist_rem_desc,
-    nixl_capi_xfer_dlist_print, nixl_capi_gen_notif, nixl_capi_estimate_xfer_cost,
+    nixl_capi_agent_make_connection,
+    nixl_capi_reg_dlist_print, nixl_capi_xfer_dlist_print, nixl_capi_gen_notif, nixl_capi_estimate_xfer_cost,
     nixl_capi_query_mem, nixl_capi_create_query_resp_list, nixl_capi_destroy_query_resp_list,
     nixl_capi_query_resp_list_size, nixl_capi_query_resp_list_has_value,
     nixl_capi_query_resp_list_get_params, nixl_capi_prep_xfer_dlist, nixl_capi_release_xfer_dlist_handle,
     nixl_capi_make_xfer_req, nixl_capi_get_local_partial_md,
     nixl_capi_send_local_partial_md, nixl_capi_query_xfer_backend, nixl_capi_opt_args_set_ip_addr,
-    nixl_capi_opt_args_set_port
+    nixl_capi_opt_args_set_port, nixl_capi_get_xfer_telemetry, nixl_capi_get_xfer_trace_info,
+    nixl_capi_create_params, nixl_capi_params_add, nixl_capi_is_stub,
+    nixl_capi_prep_mem_view_local, nixl_capi_prep_mem_view_remote, nixl_capi_release_mem_view,
+    nixl_capi_create_remote_dlist, nixl_capi_destroy_remote_dlist, nixl_capi_remote_dlist_add_desc
 };
 
 // Re-export status codes
@@ -81,6 +82,8 @@ pub use bindings::{
     nixl_capi_status_t_NIXL_CAPI_ERROR_INVALID_PARAM as NIXL_CAPI_ERROR_INVALID_PARAM,
     nixl_capi_status_t_NIXL_CAPI_IN_PROG as NIXL_CAPI_IN_PROG,
     nixl_capi_status_t_NIXL_CAPI_SUCCESS as NIXL_CAPI_SUCCESS,
+    nixl_capi_status_t_NIXL_CAPI_ERROR_NO_TELEMETRY as NIXL_CAPI_ERROR_NO_TELEMETRY,
+    nixl_capi_status_t_NIXL_CAPI_ERROR_NOT_FOUND as NIXL_CAPI_ERROR_NOT_FOUND
 };
 
 mod agent;
@@ -118,6 +121,10 @@ pub enum NixlError {
     FailedToCreateXferDlistHandle,
     #[error("Failed to create backend")]
     FailedToCreateBackend,
+    #[error("Telemetry is not enabled or transfer is not complete")]
+    NoTelemetry,
+    #[error("Not found")]
+    NotFound,
 }
 
 /// A safe wrapper around NIXL memory list
@@ -161,7 +168,7 @@ impl RegistrationHandle {
             );
             let mut reg_dlist = RegDescList::new(self.mem_type)?;
             unsafe {
-                reg_dlist.add_desc(self.ptr, self.size, self.dev_id)?;
+                reg_dlist.add_desc(self.ptr, self.size, self.dev_id);
                 let _opt_args = OptArgs::new().unwrap();
                 nixl_capi_deregister_mem(
                     agent.write().unwrap().handle.as_ptr(),
@@ -190,6 +197,45 @@ impl Drop for RegistrationHandle {
     }
 }
 
+/// A prepared memory view, released on drop
+#[derive(Debug)]
+pub struct MemView {
+    agent: Arc<RwLock<AgentInner>>,
+    inner: NonNull<bindings::nixl_capi_mem_view_s>,
+}
+
+impl MemView {
+    pub(crate) fn new(
+        agent: Arc<RwLock<AgentInner>>,
+        inner: NonNull<bindings::nixl_capi_mem_view_s>,
+    ) -> Self {
+        Self { agent, inner }
+    }
+
+    /// The underlying `nixlMemViewH`, for passing to device-side transfer code
+    pub fn as_ptr(&self) -> *mut std::ffi::c_void {
+        self.inner.as_ptr().cast()
+    }
+}
+
+// SAFETY: a view is only released in Drop, and nixlAgent serializes prepMemView
+// and releaseMemView under its own lock, so releasing from a different thread
+// than prepared it is safe. AgentInner is already Send + Sync.
+unsafe impl Send for MemView {}
+
+impl Drop for MemView {
+    fn drop(&mut self) {
+        tracing::trace!(view = ?self.inner, "Dropping memory view");
+        let agent_guard = self.agent.write().unwrap_or_else(|e| e.into_inner());
+        let status = unsafe {
+            nixl_capi_release_mem_view(agent_guard.handle.as_ptr(), self.inner.as_ptr())
+        };
+        if status != NIXL_CAPI_SUCCESS {
+            tracing::debug!(status, "Failed to release memory view");
+        }
+    }
+}
+
 /// A NIXL backend that can be used for data transfer
 #[derive(Debug)]
 pub struct Backend {
@@ -199,10 +245,90 @@ pub struct Backend {
 unsafe impl Send for Backend {}
 unsafe impl Sync for Backend {}
 
+/// Transfer telemetry data wrapper
+#[derive(Debug)]
+pub struct XferTelemetry {
+    /// Start time in microseconds since epoch
+    pub start_time_us: u64,
+    /// Post operation duration in microseconds
+    pub post_duration_us: u64,
+    /// Transfer duration in microseconds
+    pub xfer_duration_us: u64,
+    /// Total bytes transferred
+    pub total_bytes: u64,
+    /// Number of descriptors
+    pub desc_count: u64,
+}
+
+impl XferTelemetry {
+    /// Get the start time as a Duration since Unix epoch
+    pub fn start_time(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(self.start_time_us)
+    }
+
+    /// Get the post operation duration
+    pub fn post_duration(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(self.post_duration_us)
+    }
+
+    /// Get the transfer duration
+    pub fn xfer_duration(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(self.xfer_duration_us)
+    }
+
+    /// Get the total duration (post + transfer)
+    pub fn total_duration(&self) -> std::time::Duration {
+        std::time::Duration::from_micros(self.post_duration_us + self.xfer_duration_us)
+    }
+
+    /// Calculate the transfer rate in bytes per second
+    pub fn transfer_rate_bps(&self) -> f64 {
+        if self.xfer_duration_us == 0 {
+            0.0
+        } else {
+            (self.total_bytes as f64) / (self.xfer_duration_us as f64 / 1_000_000.0)
+        }
+    }
+}
+
+/// Trace identity of a transfer request, as its trace records carry it
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XferTraceInfo {
+    /// Request id, recorded as `nixl.xfer_request_id` and as the NVTX payload
+    pub request_id: u64,
+    /// Execution number of the latest accepted post, recorded as `nixl.xfer_execution`;
+    /// 0 before any post
+    pub execution: u64,
+    /// W3C traceparent of the latest accepted post's trace context, or of the request's
+    /// before any post
+    pub traceparent: String,
+}
 
 /// A safe wrapper around NIXL optional arguments
 pub struct OptArgs {
     inner: NonNull<bindings::nixl_capi_opt_args_s>,
+}
+
+/// Copies out a blob the C API malloc'd, and frees it.
+fn take_capi_blob(
+    status: bindings::nixl_capi_status_t,
+    data: *mut std::ffi::c_void,
+    len: usize,
+) -> Result<Vec<u8>, NixlError> {
+    match status {
+        NIXL_CAPI_SUCCESS if data.is_null() => Ok(Vec::new()),
+        NIXL_CAPI_SUCCESS => {
+            // SAFETY: on success the C API left len bytes at data for us to own
+            let bytes = unsafe {
+                let vec = std::slice::from_raw_parts(data as *const u8, len).to_vec();
+                libc::free(data);
+                vec
+            };
+            Ok(bytes)
+        }
+        NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+        _ => Err(NixlError::BackendError),
+    }
 }
 
 impl OptArgs {
@@ -257,24 +383,82 @@ impl OptArgs {
         let status =
             unsafe { nixl_capi_opt_args_get_notif_msg(self.inner.as_ptr(), &mut data, &mut len) };
 
+        take_capi_blob(status, data, len)
+    }
+
+    /// Opaque blob forwarded to the backend; its contents are backend-defined.
+    pub fn set_custom_param(&mut self, param: &[u8]) -> Result<(), NixlError> {
+        let status = unsafe {
+            nixl_capi_opt_args_set_custom_param(
+                self.inner.as_ptr(),
+                param.as_ptr() as *const _,
+                param.len(),
+            )
+        };
         match status {
-            NIXL_CAPI_SUCCESS => {
-                if data.is_null() {
-                    Ok(Vec::new())
-                } else {
-                    // SAFETY: If status is 0 and data is not null, it points to valid memory of size len
-                    let message = unsafe {
-                        let slice = std::slice::from_raw_parts(data as *const u8, len);
-                        let vec = slice.to_vec();
-                        libc::free(data as *mut _);
-                        vec
-                    };
-                    Ok(message)
-                }
-            }
+            NIXL_CAPI_SUCCESS => Ok(()),
             NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
             _ => Err(NixlError::BackendError),
         }
+    }
+
+    pub fn get_custom_param(&self) -> Result<Vec<u8>, NixlError> {
+        let mut data = ptr::null_mut();
+        let mut len = 0;
+        let status = unsafe {
+            nixl_capi_opt_args_get_custom_param(self.inner.as_ptr(), &mut data, &mut len)
+        };
+        take_capi_blob(status, data, len)
+    }
+
+    /// Trace context of the caller's span, a W3C traceparent or NIXL's 26-byte trace context record; the request, post or notification these options go with joins its trace.
+    pub fn set_trace_context(&mut self, context: &[u8]) -> Result<(), NixlError> {
+        let status = unsafe {
+            nixl_capi_opt_args_set_trace_context(
+                self.inner.as_ptr(),
+                context.as_ptr() as *const _,
+                context.len(),
+            )
+        };
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(()),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            _ => Err(NixlError::BackendError),
+        }
+    }
+
+    pub fn get_trace_context(&self) -> Result<Vec<u8>, NixlError> {
+        let mut data = ptr::null_mut();
+        let mut len = 0;
+        let status = unsafe {
+            nixl_capi_opt_args_get_trace_context(self.inner.as_ptr(), &mut data, &mut len)
+        };
+        take_capi_blob(status, data, len)
+    }
+
+    /// W3C baggage of the caller, recorded with the trace of the request, post or notification these options go with and carried to the peer.
+    pub fn set_trace_baggage(&mut self, baggage: &[u8]) -> Result<(), NixlError> {
+        let status = unsafe {
+            nixl_capi_opt_args_set_trace_baggage(
+                self.inner.as_ptr(),
+                baggage.as_ptr() as *const _,
+                baggage.len(),
+            )
+        };
+        match status {
+            NIXL_CAPI_SUCCESS => Ok(()),
+            NIXL_CAPI_ERROR_INVALID_PARAM => Err(NixlError::InvalidParam),
+            _ => Err(NixlError::BackendError),
+        }
+    }
+
+    pub fn get_trace_baggage(&self) -> Result<Vec<u8>, NixlError> {
+        let mut data = ptr::null_mut();
+        let mut len = 0;
+        let status = unsafe {
+            nixl_capi_opt_args_get_trace_baggage(self.inner.as_ptr(), &mut data, &mut len)
+        };
+        take_capi_blob(status, data, len)
     }
 
     /// Set whether notification is enabled
@@ -515,4 +699,8 @@ impl NixlRegistration for SystemStorage {
         self.handle = Some(handle);
         Ok(())
     }
+}
+
+pub fn is_stub() -> bool {
+    unsafe { nixl_capi_is_stub() }
 }

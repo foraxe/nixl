@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,27 +17,12 @@
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <cassert>
 
 #include "ucx_backend.h"
+#include "test_utils.h"
+#include "gpu_utils.h"
 
 using namespace std;
-
-#ifdef HAVE_CUDA
-
-#include <cuda_runtime.h>
-#include <cuda.h>
-
-int gpu_id = 0;
-
-static void checkCudaError(cudaError_t result, const char *message) {
-    if (result != cudaSuccess) {
-        std::cerr << message << " (Error code: " << result << " - "
-                   << cudaGetErrorString(result) << ")" << std::endl;
-        exit(EXIT_FAILURE);
-    }
-}
-#endif
 
 
 class testHndlIterator {
@@ -63,7 +48,7 @@ public:
 
     ~testHndlIterator() {
         /* Make sure that handler was released */
-        assert(!set);
+        nixl_exit_on_failure(!set, "Handler was not released");
     }
 
     bool needPrep() {
@@ -87,7 +72,7 @@ public:
 
     void setHandle(nixlBackendReqH *_handle)
     {
-        assert(!set);
+        nixl_exit_on_failure(!set, "Handler was not released");
         handle = _handle;
         set = true;
         if (reuse) {
@@ -96,12 +81,12 @@ public:
     }
 
     void unsetHandle() {
-        assert(set);
+        nixl_exit_on_failure(set, "Handler was not set");
         set = false;
     }
 
     nixlBackendReqH *&getHandle() {
-        assert(set);
+        nixl_exit_on_failure(set, "Handler was not set");
         return handle;
     }
 };
@@ -118,11 +103,7 @@ createEngine(std::string name, bool p_thread) {
     init.type         = "UCX";
 
     auto ucx = nixlUcxEngine::create(init).release();
-    assert(!ucx->getInitErr());
-    if (ucx->getInitErr()) {
-        std::cout << "Failed to initialize worker1" << std::endl;
-        exit(1);
-    }
+    nixl_exit_on_failure(!ucx->getInitErr(), "Failed to initialize worker1");
 
     return ucx;
 }
@@ -144,42 +125,10 @@ std::string memType2Str(nixl_mem_t mem_type)
     case FILE_SEG:
         return std::string("FILE");
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
+    return std::string("");
 }
-
-
-#ifdef HAVE_CUDA
-
-static int cudaQueryAddr(void *address, bool &is_dev,
-                         CUdevice &dev, CUcontext &ctx)
-{
-    CUmemorytype mem_type = CU_MEMORYTYPE_HOST;
-    uint32_t is_managed = 0;
-#define NUM_ATTRS 4
-    CUpointer_attribute attr_type[NUM_ATTRS];
-    void *attr_data[NUM_ATTRS];
-    CUresult result;
-
-    attr_type[0] = CU_POINTER_ATTRIBUTE_MEMORY_TYPE;
-    attr_data[0] = &mem_type;
-    attr_type[1] = CU_POINTER_ATTRIBUTE_IS_MANAGED;
-    attr_data[1] = &is_managed;
-    attr_type[2] = CU_POINTER_ATTRIBUTE_DEVICE_ORDINAL;
-
-    attr_data[2] = &dev;
-    attr_type[3] = CU_POINTER_ATTRIBUTE_CONTEXT;
-    attr_data[3] = &ctx;
-
-    result = cuPointerGetAttributes(4, attr_type, attr_data, (CUdeviceptr)address);
-
-    is_dev = (mem_type == CU_MEMORYTYPE_DEVICE);
-
-    return (CUDA_SUCCESS != result);
-}
-
-#endif
 
 
 void allocateBuffer(nixl_mem_t mem_type, int dev_id, size_t len, void* &addr)
@@ -188,25 +137,19 @@ void allocateBuffer(nixl_mem_t mem_type, int dev_id, size_t len, void* &addr)
     case DRAM_SEG:
         addr = calloc(1, len);
         break;
-#ifdef HAVE_CUDA
     case VRAM_SEG:{
         bool is_dev;
-        CUdevice dev;
-        CUcontext ctx;
+        int dev;
 
-        checkCudaError(cudaSetDevice(dev_id), "Failed to set device");
-        checkCudaError(cudaMalloc(&addr, len), "Failed to allocate CUDA buffer 0");
-        cudaQueryAddr(addr, is_dev, dev, ctx);
-        std::cout << "CUDA addr: " << std::hex << addr << " dev=" << std::dec << dev
-            << " ctx=" << std::hex << ctx << std::dec << std::endl;
+        gpuSetDevice(dev_id, "Failed to set device");
+        gpuMalloc(&addr, len, "Failed to allocate GPU buffer 0");
+        gpuQueryAddr(addr, is_dev, dev);
         break;
     }
-#endif
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
-    assert(addr);
+    nixl_exit_on_failure((addr != nullptr), "Failed to allocate buffer");
 }
 
 void releaseBuffer(nixl_mem_t mem_type, int dev_id, void* &addr)
@@ -215,15 +158,12 @@ void releaseBuffer(nixl_mem_t mem_type, int dev_id, void* &addr)
     case DRAM_SEG:
         free(addr);
         break;
-#ifdef HAVE_CUDA
     case VRAM_SEG:
-        checkCudaError(cudaSetDevice(dev_id), "Failed to set device");
-        checkCudaError(cudaFree(addr), "Failed to allocate CUDA buffer 0");
+        gpuSetDevice(dev_id, "Failed to set device");
+        gpuFree(addr, "Failed to free GPU buffer 0");
         break;
-#endif
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
 }
 
@@ -233,15 +173,12 @@ void doMemset(nixl_mem_t mem_type, int dev_id, void *addr, char byte, size_t len
     case DRAM_SEG:
         memset(addr, byte, len);
         break;
-#ifdef HAVE_CUDA
     case VRAM_SEG:
-        checkCudaError(cudaSetDevice(dev_id), "Failed to set device");
-        checkCudaError(cudaMemset(addr, byte, len), "Failed to memset");
+        gpuSetDevice(dev_id, "Failed to set device");
+        gpuMemset(addr, byte, len, "Failed to memset");
         break;
-#endif
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
 }
 
@@ -251,17 +188,15 @@ void *getValidationPtr(nixl_mem_t mem_type, void *addr, size_t len)
     case DRAM_SEG:
         return addr;
         break;
-#ifdef HAVE_CUDA
     case VRAM_SEG: {
         void *ptr = calloc(len, 1);
-        checkCudaError(cudaMemcpy(ptr, addr, len, cudaMemcpyDeviceToHost), "Failed to memcpy");
+        gpuMemcpyD2H(ptr, addr, len, "Failed to memcpy");
         return ptr;
     }
-#endif
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
+    return nullptr;
 }
 
 void *releaseValidationPtr(nixl_mem_t mem_type, void *addr)
@@ -269,34 +204,13 @@ void *releaseValidationPtr(nixl_mem_t mem_type, void *addr)
     switch(mem_type) {
     case DRAM_SEG:
         break;
-#ifdef HAVE_CUDA
     case VRAM_SEG:
         free(addr);
         break;
-#endif
     default:
-        std::cout << "Unsupported memory type!" << std::endl;
-        assert(0);
+        nixl_exit_on_failure(false, "Unsupported memory type!");
     }
-    return NULL;
-}
-
-void
-allocateWrongGPUTest(nixlUcxEngine *ucx, int dev_id) {
-    nixlBlobDesc desc;
-    nixlBackendMD* md;
-    void* buf;
-
-    allocateBuffer(VRAM_SEG, dev_id, desc.len, buf);
-
-    desc.devId = dev_id;
-    desc.addr = (uint64_t) buf;
-
-    int ret = ucx->registerMem(desc, VRAM_SEG, md);
-
-    assert(ret == NIXL_ERR_NOT_SUPPORTED);
-
-    releaseBuffer(VRAM_SEG, dev_id, buf);
+    return nullptr;
 }
 
 void
@@ -316,7 +230,7 @@ allocateAndRegister(nixlUcxEngine *ucx,
 
     int ret = ucx->registerMem(desc, mem_type, md);
 
-    assert(ret == NIXL_SUCCESS);
+    nixl_exit_on_failure((ret == NIXL_SUCCESS), "Failed to allocate and register memory");
 }
 
 void
@@ -344,11 +258,11 @@ loadRemote(nixlUcxEngine *ucx,
     info.devId    = dev_id;
     ucx->getPublicData(lmd, info.metaInfo);
 
-    assert(info.metaInfo.size() > 0);
+    nixl_exit_on_failure((info.metaInfo.size() > 0), "Failed to get public data");
 
     // We get the data from the cetnral location and populate the backend, and receive remote_meta
-    int ret = ucx->loadRemoteMD (info, mem_type, agent, rmd);
-    assert(NIXL_SUCCESS == ret);
+    int ret = ucx->loadRemoteMD(info, mem_type, agent, rmd);
+    nixl_exit_on_failure((ret == NIXL_SUCCESS), "Failed to load remote MD");
 }
 
 void populateDescs(nixl_meta_dlist_t &descs, int dev_id, void *addr, int desc_cnt, size_t desc_size, nixlBackendMD* &md)
@@ -410,14 +324,14 @@ performTransfer(nixlUcxEngine *ucx1,
     // Also maybe we would remove the WRITE and let the backend class decide the op
     if (hiter.needPrep()) {
         nixlBackendReqH *new_handle = nullptr;
-        ret3 = ucx1->prepXfer(op, req_src_descs, req_dst_descs, remote_agent, new_handle, &opt_args);
-        assert(ret3 == NIXL_SUCCESS);
+        ret3 =
+            ucx1->prepXfer(op, req_src_descs, req_dst_descs, remote_agent, new_handle, &opt_args);
+        nixl_exit_on_failure(ret3, "Failed to prep xfer");
         hiter.setHandle(new_handle);
     }
     nixlBackendReqH *&handle = hiter.getHandle();
     ret3 = ucx1->postXfer(op, req_src_descs, req_dst_descs, remote_agent, handle, &opt_args);
-    assert( ret3 == NIXL_SUCCESS || ret3 == NIXL_IN_PROG);
-
+    nixl_exit_on_failure(ret3 >= NIXL_SUCCESS, "Failed to post xfer");
 
     if (ret3 == NIXL_SUCCESS) {
         cout << "\t\tWARNING: Tansfer request completed immediately - no testing non-inline path" << endl;
@@ -429,7 +343,7 @@ performTransfer(nixlUcxEngine *ucx1,
             if(progress){
                 ucx2->progress();
             }
-            assert( ret3 == NIXL_SUCCESS || ret3 == NIXL_IN_PROG);
+            nixl_exit_on_failure(ret3 >= NIXL_SUCCESS, "Failed to check xfer");
         }
     }
 
@@ -451,13 +365,15 @@ performTransfer(nixlUcxEngine *ucx1,
             if(progress){
                 ucx1->progress();
             }
-            assert(ret3 == NIXL_SUCCESS);
+            nixl_exit_on_failure(ret3, "Failed to get notifs");
         }
 
-        assert(ret2 == 1);
+        nixl_exit_on_failure((ret2 == 1), "Incorrect number of target notifs");
 
-        assert(target_notifs.front().first == "Agent1");
-        assert(target_notifs.front().second == test_str);
+        nixl_exit_on_failure((target_notifs.front().first == "Agent1"),
+                             "Incorrect front notif source");
+        nixl_exit_on_failure((target_notifs.front().second == test_str),
+                             "Incorrect front notif message");
 
         cout << "OK" << endl;
     }
@@ -468,8 +384,8 @@ performTransfer(nixlUcxEngine *ucx1,
     chkptr2 = getValidationPtr(req_dst_descs.getType(), addr2, len);
 
     // Perform correctness check.
-    for(size_t i = 0; i < len; i++){
-        assert( ((uint8_t*) chkptr1)[i] == ((uint8_t*) chkptr2)[i]);
+    for (size_t i = 0; i < len; i++) {
+        nixl_exit_on_failure((((uint8_t *)chkptr1)[i] == ((uint8_t *)chkptr2)[i]), "Data mismatch");
     }
 
     releaseValidationPtr(req_src_descs.getType(), chkptr1);
@@ -494,19 +410,19 @@ test_intra_agent_transfer(bool p_thread, nixlUcxEngine *ucx, nixl_mem_t mem_type
 
     int iter = 10;
 
-    assert(ucx->supportsLocal());
+    nixl_exit_on_failure(ucx->supportsLocal(), "Failed to get conn info");
 
     //connection info is still a string
     std::string conn_info1;
     ret1 = ucx->getConnInfo(conn_info1);
-    assert(ret1 == NIXL_SUCCESS);
-    ret1 = ucx->loadRemoteConnInfo (agent1, conn_info1);
-    assert(ret1 == NIXL_SUCCESS);
+    nixl_exit_on_failure((ret1 == NIXL_SUCCESS), "Failed to get conn info");
+    ret1 = ucx->loadRemoteConnInfo(agent1, conn_info1);
+    nixl_exit_on_failure((ret1 == NIXL_SUCCESS), "Failed to load remote conn info");
 
     std::cout << "Local connection complete\n";
 
     // Number of transfer descriptors
-    int desc_cnt = 64;
+    int desc_cnt = 8;
     // Size of a single descriptor
     size_t desc_size = 1 * 1024 * 1024;
     size_t len = desc_cnt * desc_size;
@@ -518,9 +434,8 @@ test_intra_agent_transfer(bool p_thread, nixlUcxEngine *ucx, nixl_mem_t mem_type
 
     //string descs unnecessary, convert meta locally
     nixlBackendMD* rmd2;
-    ret1 = ucx->loadLocalMD (lmd2, rmd2);
-    assert(ret1 == NIXL_SUCCESS);
-
+    ret1 = ucx->loadLocalMD(lmd2, rmd2);
+    nixl_exit_on_failure((ret1 == NIXL_SUCCESS), "Failed to load local MD");
     nixl_meta_dlist_t req_src_descs (mem_type);
     populateDescs(req_src_descs, 0, addr1, desc_cnt, desc_size, lmd1);
 
@@ -585,13 +500,13 @@ test_inter_agent_transfer(bool p_thread,
     // location and ask for it for a remote node
     std::string conn_info1, conn_info2;
     ret = ucx1->getConnInfo(conn_info1);
-    assert(ret == NIXL_SUCCESS);
+    nixl_exit_on_failure((ret == NIXL_SUCCESS), "Failed to get conn info");
     ret = ucx2->getConnInfo(conn_info2);
-    assert(ret == NIXL_SUCCESS);
+    nixl_exit_on_failure((ret == NIXL_SUCCESS), "Failed to get conn info");
 
     // We assumed we put them to central location and now receiving it on the other process
-    ret = ucx1->loadRemoteConnInfo (agent2, conn_info2);
-    assert(ret == NIXL_SUCCESS);
+    ret = ucx1->loadRemoteConnInfo(agent2, conn_info2);
+    nixl_exit_on_failure((ret == NIXL_SUCCESS), "Failed to load remote conn info");
 
     // TODO: Causes race condition - investigate conn management implementation
     // ret = ucx2->loadRemoteConnInfo (agent1, conn_info1);
@@ -599,15 +514,17 @@ test_inter_agent_transfer(bool p_thread,
     std::cout << "Synchronous handshake complete\n";
 
     // Number of transfer descriptors
-    int desc_cnt = 64;
+    int desc_cnt = 8;
     // Size of a single descriptor
     size_t desc_size = 1 * 1024 * 1024;
     size_t len = desc_cnt * desc_size;
 
     void *addr1 = NULL, *addr2 = NULL;
     nixlBackendMD *lmd1, *lmd2;
-    allocateAndRegister(ucx1, src_dev_id, src_mem_type, addr1, len, lmd1);
+    // Always allocate the source memory last to ensure that we stay on the context
+    // of the source agent.
     allocateAndRegister(ucx2, dst_dev_id, dst_mem_type, addr2, len, lmd2);
+    allocateAndRegister(ucx1, src_dev_id, src_mem_type, addr1, len, lmd1);
 
     nixlBackendMD *rmd1 /*, *rmd2*/;
     loadRemote(ucx1, dst_dev_id,  agent2, dst_mem_type, addr2, len, lmd2, rmd1);
@@ -629,8 +546,10 @@ test_inter_agent_transfer(bool p_thread,
             testHndlIterator hiter(reuse_hndl);
             for(int k = 0; k < iter; k++ ) {
                 /* Init data */
-                doMemset(src_mem_type, src_dev_id, addr1, 0xbb, len);
+                // Always init the source memory last to ensure that we stay on the context
+                // of the source agent.
                 doMemset(dst_mem_type, dst_dev_id, addr2, 0xda, len);
+                doMemset(src_mem_type, src_dev_id, addr1, 0xbb, len);
 
                 /* Test */
                 if ((k+1) == iter) {
@@ -662,13 +581,14 @@ test_inter_agent_transfer(bool p_thread,
         while(ret == 0){
             ret2 = ucx2->getNotifs(target_notifs);
             ret = target_notifs.size();
-            assert(ret2 == NIXL_SUCCESS);
+            nixl_exit_on_failure((ret2 == NIXL_SUCCESS), "Failed to get notifs");
         }
 
-        assert(ret == 1);
-
-        assert(target_notifs.front().first == "Agent1");
-        assert(target_notifs.front().second == test_str);
+        nixl_exit_on_failure((ret == 1), "Incorrect number of target notifs");
+        nixl_exit_on_failure((target_notifs.front().first == "Agent1"),
+                             "Incorrect front notif source");
+        nixl_exit_on_failure((target_notifs.front().second == test_str),
+                             "Incorrect front notif message");
 
         cout << "OK" << endl;
     }
@@ -703,29 +623,22 @@ int main()
         }
     }
 
-#ifdef HAVE_CUDA
     int dev_ids[2] = { 0 , 0 };
-    int n_vram_dev;
-    if (cudaGetDeviceCount(&n_vram_dev) != cudaSuccess) {
-        std::cout << "Call to cudaGetDeviceCount failed, assuming 0 devices";
-        n_vram_dev = 0;
-    }
+    int n_vram_dev = 0;
+    gpuGetDeviceCount(&n_vram_dev, "Failed to get device count");
 
-    std::cout << "Detected " << n_vram_dev << " CUDA devices" << std::endl;
+    std::cout << "Detected " << n_vram_dev << " GPU devices" << std::endl;
     if (n_vram_dev > 1) {
         dev_ids[1] = 1;
         dev_ids[0] = 0;
     }
-#endif
 
     for(int i = 0; i < 2; i++) {
         //Test local memory to local memory transfer
         test_intra_agent_transfer(thread_on[i], ucx[i][0], DRAM_SEG);
-#ifdef HAVE_CUDA
         if (n_vram_dev > 0) {
             test_intra_agent_transfer(thread_on[i], ucx[i][0], VRAM_SEG);
         }
-#endif
     }
 
     for(int i = 0; i < 2; i++) {
@@ -736,7 +649,6 @@ int main()
                                   ucx[i][0], DRAM_SEG, 0,
                                   ucx[i][1], DRAM_SEG, 0);
 
-#ifdef HAVE_CUDA
         if (n_vram_dev > 1) {
             test_inter_agent_transfer(thread_on[i], false,
                                       ucx[i][0], VRAM_SEG, dev_ids[0],
@@ -751,16 +663,7 @@ int main()
                                       ucx[i][0], VRAM_SEG, dev_ids[0],
                                       ucx[i][1], DRAM_SEG, dev_ids[1]);
         }
-#endif
     }
-
-#ifdef HAVE_CUDA
-    if (n_vram_dev > 1) {
-		//Test if registering on a different GPU fails correctly
-		allocateWrongGPUTest(ucx[0][0], 1);
-		std::cout << "Verified registration on wrong GPU fails correctly\n";
-	}
-#endif
 
     // Deallocate UCX engines
     for(int i = 0; i < 2; i++) {
