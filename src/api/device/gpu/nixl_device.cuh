@@ -82,6 +82,42 @@ put(const memViewElem &src,
     return impl::put<level, mode>(src, dst, size, channel_id, flags, xfer_status);
 }
 
+#if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
+using PreparedPutState = impl::gpunetio::PreparedPut;
+#else
+struct PreparedPutState {
+    uint8_t initialized = 0;
+};
+#endif
+
+/**
+ * @brief Bind a reusable prepared GPUNETIO PUT for a local/remote view and channel.
+ *
+ * Validates the view elements and range once. The views, registrations, and channel
+ * binding must remain alive while the prepared state is used; rebinding the lane
+ * requires a new preparePut call.
+ */
+template<level_t level = level_t::THREAD, exec_mode_t mode = exec_mode_t::DYNAMIC>
+__device__ nixl_status_t
+preparePut(const memViewElem &src,
+           const memViewElem &dst,
+           unsigned channel_id,
+           PreparedPutState &state) {
+    return impl::preparePut<level, mode>(src, dst, channel_id, state);
+}
+
+/**
+ * @brief Post a prepared single-chunk GPUNETIO PUT (bytes <= max transfer size).
+ */
+template<level_t level = level_t::THREAD, exec_mode_t mode = exec_mode_t::DYNAMIC>
+__device__ nixl_status_t
+putPrepared(PreparedPutState &state,
+            size_t size,
+            uint64_t flags = 0,
+            xferStatusH *xfer_status = nullptr) {
+    return impl::putPrepared<level, mode>(state, size, flags, xfer_status);
+}
+
 /**
  * @brief Post a single-region memory transfer from remote to local GPU.
  *

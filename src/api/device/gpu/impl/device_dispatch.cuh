@@ -181,6 +181,54 @@ put(const memViewElem &src,
 
 template<level_t level, exec_mode_t mode>
 __device__ nixl_status_t
+preparePut(const memViewElem &src,
+           const memViewElem &dst,
+           unsigned channel_id,
+           gpunetio::PreparedPut &state) {
+#if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
+    if constexpr (level != level_t::THREAD) {
+        return NIXL_ERR_NOT_SUPPORTED;
+    } else {
+        if (!src.mvh || !dst.mvh) {
+            return NIXL_ERR_INVALID_PARAM;
+        }
+        const auto *src_view = detail::asDeviceMemView(src.mvh);
+        const auto *dst_view = detail::asDeviceMemView(dst.mvh);
+        const memViewElem backend_src{src_view->backend_memview, src.index, src.offset};
+        const memViewElem backend_dst{dst_view->backend_memview, dst.index, dst.offset};
+        const exec_mode_t execution_mode = detail::executionMode<mode>(*dst_view);
+        if (execution_mode != exec_mode_t::GPUNETIO_DIRECT) {
+            return NIXL_ERR_NOT_SUPPORTED;
+        }
+        if (src_view->execution_mode != execution_mode) {
+            return NIXL_ERR_INVALID_PARAM;
+        }
+        return gpunetio::preparePut(backend_src, backend_dst, channel_id, state);
+    }
+#else
+    return NIXL_ERR_NOT_SUPPORTED;
+#endif
+}
+
+template<level_t level, exec_mode_t mode>
+__device__ nixl_status_t
+putPrepared(gpunetio::PreparedPut &state,
+            size_t size,
+            uint64_t flags,
+            xferStatusH *xfer_status) {
+#if NIXL_GPUNETIO_DEVICE_API_HAS_SDK_PROFILE
+    if constexpr (level != level_t::THREAD) {
+        return NIXL_ERR_NOT_SUPPORTED;
+    } else {
+        return gpunetio::putPrepared(state, size, flags, xfer_status);
+    }
+#else
+    return NIXL_ERR_NOT_SUPPORTED;
+#endif
+}
+
+template<level_t level, exec_mode_t mode>
+__device__ nixl_status_t
 get(const memViewElem &dst,
     const memViewElem &src,
     size_t size,

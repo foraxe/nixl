@@ -324,6 +324,45 @@ bfBatchKernel(nixlMemViewH local, nixlMemViewH remote, int *error) {
 }
 
 __global__ void
+preparedPutKernel(nixlMemViewH local, nixlMemViewH remote, size_t remote_size, int *error) {
+    using namespace nixl::gpu;
+    if (threadIdx.x != 0) {
+        return;
+    }
+    const size_t off = scalarBase + 31 * scalarSlot;
+    memViewElem le{local, 0, off};
+    memViewElem re{remote, 0, off};
+    PreparedPutState badState{};
+    if (preparePut<level_t::THREAD, exec_mode_t::GPUNETIO_DIRECT>(le, re, 16, badState) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 220);
+        return;
+    }
+    PreparedPutState prep{};
+    nixl_status_t prc = preparePut<level_t::THREAD, exec_mode_t::GPUNETIO_DIRECT>(le, re, 0, prep);
+    if (prc != NIXL_SUCCESS) {
+        atomicExch(error, 1000 + int(prc));
+        return;
+    }
+    xferStatusH badStatus{};
+    if (putPrepared<level_t::THREAD, exec_mode_t::GPUNETIO_DIRECT>(prep, 0, 0, &badStatus) != NIXL_ERR_INVALID_PARAM ||
+        putPrepared<level_t::THREAD, exec_mode_t::GPUNETIO_DIRECT>(prep, remote_size + 1, 0, &badStatus) != NIXL_ERR_INVALID_PARAM) {
+        atomicExch(error, 222);
+        return;
+    }
+    xferStatusH status{};
+    nixl_status_t rc = putPrepared<level_t::THREAD, exec_mode_t::GPUNETIO_DIRECT>(prep, 64, 0, &status);
+    if (rc != NIXL_IN_PROG) {
+        atomicExch(error, 223);
+        return;
+    }
+    if (waitThread(status) != NIXL_SUCCESS) {
+        atomicExch(error, 224);
+        return;
+    }
+    atomicExch(error, 0);
+}
+
+__global__ void
 batchKernel(nixlMemViewH local, nixlMemViewH remote, size_t remote_size, int *error) {
     using namespace nixl::gpu;
     if (threadIdx.x != 0) {
@@ -782,6 +821,21 @@ main(int argc, char **argv) {
         check(cudaGraphDestroy(graph), "destroy graph");
         check(cudaStreamDestroy(stream), "destroy stream");
 
+        check(cudaSetDevice(source_gpu), "select source GPU for prepared kernel");
+        check(cudaMemset(error, 0, sizeof(int)), "reset prepared error");
+        preparedPutKernel<<<1, 1>>>(host.local_view, host.remote_view, totalSize, error);
+        check(cudaGetLastError(), "launch prepared kernel");
+        check(cudaStreamSynchronize(nullptr), "complete prepared kernel");
+        {
+            int value = 0;
+            check(cudaMemcpy(&value, error, sizeof(value), cudaMemcpyDeviceToHost),
+                  "read prepared error");
+            if (value) {
+                fail("prepared kernel error " + std::to_string(value));
+            }
+        }
+        check(cudaSetDevice(target_gpu), "select target GPU before verify");
+
         // Verify the target buffer.
         std::vector<uint8_t> target(totalSize);
         check(cudaMemcpy(target.data(), host.target, totalSize, cudaMemcpyDeviceToHost),
@@ -836,6 +890,11 @@ main(int argc, char **argv) {
             }
             put32(slot0 + 2 * scalarSlot, 0xb3000000u);
             put32(slot0 + 3 * scalarSlot, 0xb4000001u);
+        }
+        {
+            const size_t off = scalarBase + 31 * scalarSlot;
+            std::copy(source_expected.begin() + off, source_expected.begin() + off + 64,
+                      expected.begin() + off);
         }
         const size_t graphScalar = scalarBase + 20 * scalarSlot;
         const uint32_t graphLanes = blueflame ? 7u : 32u;

@@ -213,8 +213,6 @@ private:
     // Map of agent name to saved nixlDocaConnection info
     std::unordered_map<std::string, nixlDocaConnection> remoteConnMap;
     std::unordered_map<std::string, struct nixlDocaRdmaQp *> qpMap;
-    mutable std::mutex hostCqLock_;
-    mutable std::unordered_map<uint64_t, void *> hostWrReq_;
 
     std::unique_ptr<nixlDocaRdmaQp> retainedQp_;
     bool qpRollbackFailed_ = false;
@@ -236,6 +234,10 @@ private:
         std::atomic<uint32_t> hostDone{0};
         std::atomic<bool> hostError{false};
         struct nixlDocaRdmaQp *hostPeer = nullptr;
+        struct nixlDocaRdmaQp *hostPeerCached = nullptr;
+        bool hostPrepared = false;
+        std::vector<struct ibv_send_wr> hostWrCache;
+        std::vector<struct ibv_sge> hostSgeCache;
         uint32_t devId;
         std::vector<uint32_t> positions;
         std::vector<uint32_t> qpOwners;

@@ -1495,6 +1495,24 @@ nixlDocaEngine::connectHostQp(struct nixlDocaRdmaQp *rdma_qp) {
 
 nixl_status_t
 nixlDocaEngine::postHostWrite(nixlDocaBckndReq *request, struct nixlDocaRdmaQp *peer) const {
+    if (request->hostPrepared && request->hostPeerCached == peer && !request->hostWrCache.empty()) {
+        // Prepared requests keep their WR/SGE chain for the request lifetime; posting only
+        // refreshes completion counters and rings the QP without allocation or a lock.
+        request->hostPeer = peer;
+        request->hostPath = true;
+        request->hostWrs = static_cast<uint32_t>(request->hostWrCache.size());
+        request->postedCount = request->positions.size();
+        request->hostDone.store(0, std::memory_order_relaxed);
+        request->hostError.store(false, std::memory_order_relaxed);
+        struct ibv_send_wr *bad = nullptr;
+        const int rc = ibv_post_send(peer->qp_host, request->hostWrCache.data(), &bad);
+        if (rc != 0) {
+            NIXL_ERROR << "Host QP: ibv_post_send failed: rc=" << rc << " " << strerror(rc);
+            request->postStatus = NIXL_ERR_BACKEND;
+            return request->postStatus;
+        }
+        return NIXL_IN_PROG;
+    }
     std::lock_guard<std::mutex> post_lock(postLock_);
     constexpr size_t max_wrs = size_t{DOCA_XFER_REQ_SIZE} * DOCA_XFER_REQ_MAX;
     std::vector<struct ibv_send_wr> wrs;
@@ -1552,19 +1570,13 @@ nixlDocaEngine::postHostWrite(nixlDocaBckndReq *request, struct nixlDocaRdmaQp *
     request->hostPath = true;
     request->hostWrs = static_cast<uint32_t>(wrs.size());
     request->postedCount = request->positions.size();
-    {
-        std::lock_guard<std::mutex> cq_lock(hostCqLock_);
-        hostWrReq_[reinterpret_cast<uint64_t>(request)] = request;
-    }
     return NIXL_IN_PROG;
 }
-
 void
 nixlDocaEngine::drainHostCq(struct nixlDocaRdmaQp *peer) const {
     if (peer == nullptr || peer->cq_host == nullptr) {
         return;
     }
-    std::lock_guard<std::mutex> cq_lock(hostCqLock_);
     struct ibv_wc wc[16];
     for (;;) {
         const int n = ibv_poll_cq(peer->cq_host, 16, wc);
@@ -1572,11 +1584,10 @@ nixlDocaEngine::drainHostCq(struct nixlDocaRdmaQp *peer) const {
             break;
         }
         for (int i = 0; i < n; ++i) {
-            auto it = hostWrReq_.find(wc[i].wr_id);
-            if (it == hostWrReq_.end()) {
+            auto *req = reinterpret_cast<nixlDocaBckndReq *>(wc[i].wr_id);
+            if (!req) {
                 continue;
             }
-            auto *req = static_cast<nixlDocaBckndReq *>(it->second);
             if (wc[i].status != IBV_WC_SUCCESS) {
                 NIXL_ERROR << "Host QP CQ error status=" << static_cast<int>(wc[i].status)
                            << " vendor_err=0x" << std::hex << wc[i].vendor_err << std::dec;
@@ -1586,7 +1597,6 @@ nixlDocaEngine::drainHostCq(struct nixlDocaRdmaQp *peer) const {
         }
     }
 }
-
 nixl_status_t
 nixlDocaEngine::connectClientRdmaQp(int oob_sock_client, const std::string &remote_agent) {
     doca_error_t result;
@@ -2586,6 +2596,57 @@ nixlDocaEngine::prepXfer(const nixl_xfer_op_t &operation,
 
     treq->backendHandleGpu = 0;
 
+    // Prebuild the host-verbs WR/SGE chain for simple single-QP writes. The QP slot
+    // contents are fixed for the request lifetime, so post can reuse this chain directly.
+    if (operation == NIXL_WRITE && dataQpCount_ == 1 && rdma_qp != nullptr &&
+        rdma_qp->qp_host != nullptr && !treq->attachedStream) {
+        bool notif_free = true;
+        for (uint32_t pos : treq->positions) {
+            if (xferReqRingCpu[pos].has_notif_msg_idx != DOCA_NOTIF_NULL) {
+                notif_free = false;
+                break;
+            }
+        }
+        if (notif_free) {
+            constexpr size_t max_wrs = size_t{DOCA_XFER_REQ_SIZE} * DOCA_XFER_REQ_MAX;
+            treq->hostSgeCache.reserve(max_wrs * 2);
+            treq->hostWrCache.reserve(max_wrs);
+            for (uint32_t pos : treq->positions) {
+                const auto &slot = xferReqRingCpu[pos];
+                for (uint32_t j = 0; j < slot.num; ++j) {
+                    struct ibv_sge sge{};
+                    sge.addr = slot.lbuf[j];
+                    sge.length = static_cast<uint32_t>(slot.size[j]);
+                    sge.lkey = be32toh(slot.lkey[j]);
+                    treq->hostSgeCache.push_back(sge);
+                    const uint32_t nsge =
+                        (slot.has_two_sge && slot.num_sge[j] == 2) ? 2 : 1;
+                    if (nsge == 2) {
+                        struct ibv_sge sge2{};
+                        sge2.addr = slot.lbuf2[j];
+                        sge2.length = static_cast<uint32_t>(slot.size2[j]);
+                        sge2.lkey = be32toh(slot.lkey2[j]);
+                        treq->hostSgeCache.push_back(sge2);
+                    }
+                    struct ibv_send_wr wr{};
+                    wr.wr_id = reinterpret_cast<uint64_t>(treq);
+                    wr.opcode = IBV_WR_RDMA_WRITE;
+                    wr.send_flags = IBV_SEND_SIGNALED;
+                    wr.sg_list = &treq->hostSgeCache[treq->hostSgeCache.size() - nsge];
+                    wr.num_sge = nsge;
+                    wr.wr.rdma.remote_addr = slot.rbuf[j];
+                    wr.wr.rdma.rkey = be32toh(slot.rkey[j]);
+                    treq->hostWrCache.push_back(wr);
+                }
+            }
+            for (size_t i = 0; i + 1 < treq->hostWrCache.size(); ++i) {
+                treq->hostWrCache[i].next = &treq->hostWrCache[i + 1];
+            }
+            treq->hostPeerCached = rdma_qp;
+            treq->hostPrepared = !treq->hostWrCache.empty();
+        }
+    }
+
     handle = treq;
 
     return NIXL_SUCCESS;
@@ -2598,15 +2659,6 @@ nixlDocaEngine::postXfer(const nixl_xfer_op_t &operation,
                          const std::string &remote_agent,
                          nixlBackendReqH *&handle,
                          const nixl_opt_b_args_t *opt_args) const {
-    nixl::doca::cudaDeviceGuard cuda_device(gdevs[0].first);
-    if (cuda_device.status() != cudaSuccess) {
-        return NIXL_ERR_BACKEND;
-    }
-    const nixl_status_t completion_status =
-        nixl::gpunetio::completionStatus(&host_state_cpu_->failed);
-    if (completion_status != NIXL_SUCCESS) {
-        return completion_status;
-    }
     nixlDocaBckndReq *treq = (nixlDocaBckndReq *)handle;
 
     if (operation != NIXL_READ && operation != NIXL_WRITE) {
@@ -2615,6 +2667,27 @@ nixlDocaEngine::postXfer(const nixl_xfer_op_t &operation,
 
     if (treq->postStatus != NIXL_SUCCESS) {
         return treq->postStatus;
+    }
+
+    const nixl_status_t completion_status =
+        nixl::gpunetio::completionStatus(&host_state_cpu_->failed);
+    if (completion_status != NIXL_SUCCESS) {
+        return completion_status;
+    }
+
+    // Prepared host-verbs writes need no CUDA runtime call or slot state updates.
+    if (operation == NIXL_WRITE && dataQpCount_ == 1 && !treq->attachedStream &&
+        treq->hostPrepared && treq->hostPeerCached != nullptr &&
+        treq->hostPeerCached->qp_host != nullptr) {
+        std::shared_lock<std::shared_timed_mutex> post_gate(postGate_);
+        treq->completionState.store(nixlDocaBckndReq::completion_state::IN_PROGRESS,
+                                    std::memory_order_release);
+        return postHostWrite(treq, treq->hostPeerCached);
+    }
+
+    nixl::doca::cudaDeviceGuard cuda_device(gdevs[0].first);
+    if (cuda_device.status() != cudaSuccess) {
+        return NIXL_ERR_BACKEND;
     }
 
     // Another engine's teardown pauses this engine only between posts, after their slots finish.
@@ -2764,10 +2837,6 @@ nixlDocaEngine::checkXfer(nixlBackendReqH *handle) const {
             treq->postStatus = NIXL_ERR_BACKEND;
             return NIXL_ERR_BACKEND;
         }
-        {
-            std::lock_guard<std::mutex> cq_lock(hostCqLock_);
-            hostWrReq_.erase(reinterpret_cast<uint64_t>(treq));
-        }
         retireRequest(treq);
         return NIXL_SUCCESS;
     }
@@ -2816,15 +2885,11 @@ nixlDocaEngine::retireRequest(nixlDocaBckndReq *request) const {
 
     auto expected = nixlDocaBckndReq::completion_state::IN_PROGRESS;
     if (request->completionState.compare_exchange_strong(
-            expected, nixlDocaBckndReq::completion_state::COMPLETING, std::memory_order_acq_rel)) {
-        for (size_t i = 0; i < request->postedCount; ++i) {
-            const uint32_t idx = request->positions[i];
-            NIXL_INFO << "DOCA retireRequest pos " << idx << " COMPLETED!";
-        }
-        request->completionState.store(nixlDocaBckndReq::completion_state::COMPLETE,
-                                       std::memory_order_release);
-        request->completionState.notify_all();
-    } else if (expected == nixlDocaBckndReq::completion_state::COMPLETING) {
+            expected, nixlDocaBckndReq::completion_state::COMPLETE,
+            std::memory_order_acq_rel)) {
+        return;
+    }
+    if (expected == nixlDocaBckndReq::completion_state::COMPLETING) {
         request->completionState.wait(expected, std::memory_order_acquire);
     }
 }
@@ -2860,10 +2925,6 @@ nixlDocaEngine::releaseReqH(nixlBackendReqH *handle) const {
         }
     }
 
-    if (treq->hostPath) {
-        std::lock_guard<std::mutex> cq_lock(hostCqLock_);
-        hostWrReq_.erase(reinterpret_cast<uint64_t>(treq));
-    }
     for (uint32_t idx : treq->positions) {
         xferReqReserved_[idx].store(false, std::memory_order_release);
     }

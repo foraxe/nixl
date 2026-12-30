@@ -668,6 +668,268 @@ pollStatus(xferStatusH &status) {
     return result;
 }
 
+// Reusable binding for repeated single-chunk PUTs from the same views and channel.
+// preparePut performs the view/element checks once; putPrepared then only acquires the
+// lane and submits using the cached addresses, keys, and immutable QP fields.
+struct PreparedPut {
+    GpunetioDeviceLane *lane = nullptr;
+    doca_gpu_dev_verbs_qp *qp = nullptr;
+    BlueFlameFields bf_fields{};
+    uint64_t local_address = 0;
+    uint64_t remote_address = 0;
+    uint64_t max_bytes = 0;
+    uint32_t local_key = 0;
+    uint32_t remote_key = 0;
+    uint64_t bf_c1 = 0;
+    uint64_t bf_r0 = 0;
+    uint64_t bf_r1 = 0;
+    uint64_t bf_lkey_hi = 0;
+    uint64_t bf_d1 = 0;
+    uint8_t blue_flame = 0;
+    uint8_t initialized = 0;
+};
+
+__device__ inline nixl_status_t
+preparePut(const memViewElem &local, const memViewElem &remote, unsigned channel,
+           PreparedPut &out) {
+    out = PreparedPut{};
+    const auto *r = static_cast<const GpunetioDeviceView *>(remote.mvh);
+    const auto *l = static_cast<const GpunetioDeviceView *>(local.mvh);
+    if (!r || !l) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    const GpunetioDeviceView rv = standardView(*r);
+    const GpunetioDeviceView lv = standardView(*l);
+    if (!validView(rv, gpunetio_device_view_role_remote) ||
+        !validView(lv, gpunetio_device_view_role_local) || remote.index >= rv.count ||
+        local.index >= lv.count || lv.context_cookie != rv.context_cookie ||
+        lv.execution_gpu != rv.execution_gpu || lv.channels != rv.channels ||
+        channel >= rv.channel_count) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    auto *const lane = rv.channels + channel;
+    auto *const qp = lane->qp;
+    const GpunetioViewElem re = rv.elems[remote.index];
+    const GpunetioViewElem le = lv.elems[local.index];
+    uint64_t ra = 0, la = 0;
+    if (!re.valid || re.peer_slot != gpunetio_remote_peer_slot ||
+        !rangeIsValid(re.base, re.length, remote.offset, 0, &ra) || !le.valid ||
+        le.peer_slot != gpunetio_local_peer_slot ||
+        !rangeIsValid(le.base, le.length, local.offset, 0, &la)) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    uint64_t max_bytes = min(re.length - remote.offset, le.length - local.offset);
+    const uint64_t room = ~uint64_t{0} - max(la, ra);
+    if (max_bytes > room) {
+        max_bytes = room;
+    }
+    if (!max_bytes) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    out.lane = lane;
+    out.qp = qp;
+    out.local_address = la;
+    out.remote_address = ra;
+    out.local_key = le.key;
+    out.remote_key = re.key;
+    out.max_bytes = max_bytes;
+    out.blue_flame = lane->blue_flame ? 1 : 0;
+    if (out.blue_flame && qp) {
+        out.bf_fields.qpn_ds_3ds = qp->sq_num_shift8_be_3ds;
+        out.bf_fields.qpn_ds_be = qp->sq_num_shift8_be;
+        out.bf_fields.sq_db = qp->sq_db;
+        out.bf_fields.sq_dbrec = qp->sq_dbrec;
+#if DOCA_GPUNETIO_VERBS_MKEY_SWAPPED == 1
+        const uint32_t lk = le.key;
+        const uint32_t rk = re.key;
+#else
+        const uint32_t lk = doca_gpu_dev_verbs_bswap32(le.key);
+        const uint32_t rk = doca_gpu_dev_verbs_bswap32(re.key);
+#endif
+        out.bf_c1 = uint64_t(DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE) << 24;
+        out.bf_r0 = doca_gpu_dev_verbs_bswap64(ra);
+        out.bf_r1 = uint64_t(rk);
+        out.bf_lkey_hi = uint64_t(lk) << 32;
+        out.bf_d1 = doca_gpu_dev_verbs_bswap64(la);
+    }
+    out.initialized = 1;
+    return NIXL_SUCCESS;
+}
+
+__device__ inline nixl_status_t
+submitPreparedBlueFlame(GpunetioDeviceLane *lane,
+                        doca_gpu_dev_verbs_qp *qp,
+                        const PreparedPut &prepared,
+                        size_t bytes,
+                        xferStatusH *status,
+                        bool &released) {
+    const uint64_t active = lane->active_ticket;
+    const uint64_t next_ret = lane->next_retire;
+    const uint64_t generation = lane->generation;
+    const uint64_t sq_rsvd = qp->sq_rsvd_index;
+    const uint32_t capacity = lane->capacity;
+    if (lane->failed || active == ~uint64_t{0} || generation == ~uint64_t{0} ||
+        sq_rsvd != active || capacity <= 1 || active - next_ret >= capacity - 1) {
+        return submitLocked<operation::put, true>(lane,
+                                                  qp,
+                                                  prepared.local_address,
+                                                  prepared.local_key,
+                                                  prepared.remote_address,
+                                                  prepared.remote_key,
+                                                  bytes,
+                                                  uint64_t{0},
+                                                  status,
+                                                  prepared.bf_fields,
+                                                  released);
+    }
+    const uint64_t sq_wqe_pi = qp->sq_wqe_pi;
+    uint64_t *const sq_db = prepared.bf_fields.sq_db;
+    __be32 *const sq_dbrec = prepared.bf_fields.sq_dbrec;
+    const uint64_t ticket = active;
+    const uint64_t prod = ticket + 1;
+    __shared__ __align__(16) doca_gpu_dev_verbs_wqe staged;
+    const uint64_t c0 =
+        uint64_t(doca_gpu_dev_verbs_bswap32(
+            (static_cast<uint32_t>(ticket) << DOCA_GPUNETIO_VERBS_WQE_IDX_SHIFT) |
+            DOCA_GPUNETIO_MLX5_OPCODE_RDMA_WRITE)) |
+        (uint64_t(prepared.bf_fields.qpn_ds_3ds) << 32);
+    const uint64_t d0 = uint64_t(doca_gpu_dev_verbs_bswap32(static_cast<uint32_t>(bytes))) |
+        prepared.bf_lkey_hi;
+    auto *const staged64 = reinterpret_cast<uint64_t *>(&staged);
+    staged64[0] = c0;
+    staged64[1] = prepared.bf_c1;
+    staged64[2] = prepared.bf_r0;
+    staged64[3] = prepared.bf_r1;
+    staged64[4] = d0;
+    staged64[5] = prepared.bf_d1;
+    const bool advance = sq_wqe_pi < prod;
+#if defined(DOCA_GPUNETIO_VERBS_HAS_TMA_COPY)
+    if (advance) {
+        asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
+        void *const bf_ptr = (void *)doca_gpu_dev_verbs_load_const((uintptr_t *)&sq_db);
+        uint64_t *const wqe64 = (uint64_t *)&staged;
+        asm volatile("cp.async.bulk.global.shared::cta.bulk_group [%0], [%1], 64;"
+                     :
+                     : "l"(bf_ptr), "l"(wqe64));
+    }
+#endif
+    if (advance) {
+        const uint32_t dbr_val = static_cast<uint32_t>(
+            doca_gpu_dev_verbs_prepare_dbr(static_cast<uint32_t>(prod)));
+        asm volatile("st.relaxed.sys.global.b32 [%0], %1;"
+                     :
+                     : "l"(sq_dbrec), "r"(dbr_val)
+                     : "memory");
+    }
+    if (advance) {
+        asm volatile("fence.release.gpu;" ::: "memory");
+        const uint64_t db_val =
+            uint64_t(doca_gpu_dev_verbs_bswap32(static_cast<uint32_t>(prod)
+                                                << DOCA_GPUNETIO_VERBS_WQE_IDX_SHIFT)) |
+            (uint64_t(prepared.bf_fields.qpn_ds_be) << 32);
+        doca_gpu_dev_verbs_store_relaxed_mmio(sq_db, db_val);
+    }
+    const uint64_t new_pi = sq_wqe_pi < prod ? prod : sq_wqe_pi;
+    qp->sq_lock = 0;
+    qp->sq_wqe_pi = new_pi;
+    qp->sq_rsvd_index = prod;
+    qp->sq_ready_index = prod;
+    lane->generation = generation + 1;
+    lane->active_ticket = prod;
+    if (status) {
+        auto *payload = statusPayload(status);
+        *payload = {lane, ticket, NIXL_IN_PROG, 1};
+        status->mode = exec_mode_t::GPUNETIO_DIRECT;
+    }
+    deviceAtomic(lane->phase)
+        .store(next_ret == prod ? gpunetio_lane_phase_idle : gpunetio_lane_phase_posted,
+               cuda::memory_order_release);
+    released = true;
+    return NIXL_IN_PROG;
+}
+
+__device__ inline nixl_status_t
+putPrepared(PreparedPut &prepared, size_t bytes, uint64_t flags, xferStatusH *status) {
+    if (!prepared.initialized || !prepared.lane || !prepared.qp) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    if (flags & ~nixl::gpu::flags::defer) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    if (flags & nixl::gpu::flags::defer) {
+        return NIXL_ERR_NOT_SUPPORTED;
+    }
+    if (!bytes || bytes > prepared.max_bytes) {
+        return NIXL_ERR_INVALID_PARAM;
+    }
+    if (bytes > DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE) {
+        return NIXL_ERR_NOT_SUPPORTED;
+    }
+    if (status) {
+        if (status->mode != exec_mode_t{} && status->mode != exec_mode_t::GPUNETIO_DIRECT) {
+            return NIXL_ERR_INVALID_PARAM;
+        }
+        const auto *old = statusPayload(status);
+        if (status->mode == exec_mode_t::GPUNETIO_DIRECT && old->initialized &&
+            old->cached_status == NIXL_IN_PROG && old->lane &&
+            old->ticket >=
+                deviceAtomic(old->lane->next_retire).load(cuda::memory_order_acquire) &&
+            deviceAtomic(old->lane->phase).load(cuda::memory_order_acquire) !=
+                gpunetio_lane_phase_failed) {
+            return NIXL_ERR_REPOST_ACTIVE;
+        }
+    }
+    auto *const lane = prepared.lane;
+    auto *const qp = prepared.qp;
+    auto phase = deviceAtomic(lane->phase);
+    uint32_t previous = gpunetio_lane_phase_idle;
+    bool acquired = phase.compare_exchange_strong(previous,
+                                                  gpunetio_lane_phase_scalar,
+                                                  cuda::memory_order_acquire,
+                                                  cuda::memory_order_acquire);
+    while (!acquired) {
+        if (previous == gpunetio_lane_phase_failed) {
+            return NIXL_ERR_BACKEND;
+        }
+        if (previous == gpunetio_lane_phase_posting) {
+            return NIXL_ERR_NOT_ALLOWED;
+        }
+        if (previous == gpunetio_lane_phase_idle || previous == gpunetio_lane_phase_posted ||
+            previous == gpunetio_lane_phase_posted_unpublished) {
+            if (phase.compare_exchange_weak(previous,
+                                            gpunetio_lane_phase_scalar,
+                                            cuda::memory_order_acquire,
+                                            cuda::memory_order_acquire)) {
+                acquired = true;
+                break;
+            }
+            continue;
+        }
+        previous = phase.load(cuda::memory_order_acquire);
+    }
+    bool released = false;
+    const auto result = prepared.blue_flame ?
+        submitPreparedBlueFlame(lane, qp, prepared, bytes, status, released) :
+        submitLocked<operation::put, false>(lane,
+                                            qp,
+                                            prepared.local_address,
+                                            prepared.local_key,
+                                            prepared.remote_address,
+                                            prepared.remote_key,
+                                            bytes,
+                                            flags,
+                                            status,
+                                            prepared.bf_fields,
+                                            released);
+    if (!released) {
+        const bool published = prepared.blue_flame || !(flags & nixl::gpu::flags::defer);
+        unlockLane(lane,
+                   result == NIXL_IN_PROG ? published :
+                                            previous == gpunetio_lane_phase_posted);
+    }
+    return result;
+}
+
 #endif
 
 template<level_t level>
