@@ -97,7 +97,7 @@ namespace scalar_batch_detail {
 
     using namespace nixl::gpu::impl::gpunetio;
 
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     checkMode(exec_mode_t view_mode, exec_mode_t requested) {
         if (requested != exec_mode_t::DYNAMIC) {
             if (requested != exec_mode_t::GPUNETIO_DIRECT) {
@@ -112,7 +112,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     unwrapView(const memViewElem &elem, uint32_t role, const GpunetioDeviceView **view) {
         if (!elem.mvh) {
             return NIXL_ERR_INVALID_PARAM;
@@ -134,7 +134,7 @@ namespace scalar_batch_detail {
         return NIXL_SUCCESS;
     }
 
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     resolveElem(const GpunetioDeviceView *view,
                 const memViewElem &elem,
                 uint32_t role,
@@ -155,7 +155,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     checkStatus(xferStatusH *status) {
         if (!status) {
             return NIXL_SUCCESS;
@@ -175,7 +175,7 @@ namespace scalar_batch_detail {
         return NIXL_SUCCESS;
     }
 
-    __device__ inline void
+    __device__ __forceinline__ void
     storeStatus(xferStatusH *status, GpunetioDeviceLane *lane, uint64_t ticket) {
         if (status) {
             auto *payload = statusPayload(status);
@@ -184,7 +184,7 @@ namespace scalar_batch_detail {
         }
     }
 
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     acquireLane(GpunetioDeviceLane *lane,
                 doca_gpu_dev_verbs_qp **qp_out,
                 uint32_t *capacity_out,
@@ -243,7 +243,7 @@ namespace scalar_batch_detail {
         return NIXL_SUCCESS;
     }
 
-    __device__ inline void
+    __device__ __forceinline__ void
     publishLocked(GpunetioDeviceLane *lane, doca_gpu_dev_verbs_qp *qp) {
         if (lane->active_ticket != lane->next_retire) {
             doca_gpu_dev_verbs_submit<owned_qp_mode,
@@ -253,7 +253,7 @@ namespace scalar_batch_detail {
         }
     }
 
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     makeRoomLocked(GpunetioDeviceLane *lane,
                    doca_gpu_dev_verbs_qp *qp,
                    uint32_t capacity,
@@ -323,7 +323,7 @@ namespace scalar_batch_detail {
     inline constexpr uint32_t inlineDataOffset = 32 + 4;
 
     template<typename T, exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     putScalarImpl(T value,
                   const memViewElem &dst,
                   uint32_t active_mask,
@@ -528,7 +528,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     resolveBatchElem(const memViewElem &elem,
                      uint32_t role,
                      size_t bytes,
@@ -564,7 +564,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     resolveViews(const memViewElem &src,
                  const memViewElem &dst,
                  size_t bytes,
@@ -643,7 +643,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     putBatchImpl(const memViewElem &src,
                  const memViewElem &dst,
                  size_t bytes,
@@ -654,6 +654,94 @@ namespace scalar_batch_detail {
         if (flags != 0 || !bytes || bytes > DOCA_GPUNETIO_VERBS_MAX_TRANSFER_SIZE ||
             batch.mode > put_batch_auto || (batch.mode == put_batch_auto && batch.threshold == 0)) {
             return NIXL_ERR_INVALID_PARAM;
+        }
+        // Steady-state fast path: the batch already owns the lane, the views and
+        // element indices are cached, and this queued put has no per-put status.
+        if (status == nullptr && batch.lane_held && batch.qp != nullptr && batch.lane != nullptr &&
+            batch.local_view == src.mvh && batch.remote_view == dst.mvh &&
+            src.index == batch.local_index && dst.index == batch.remote_index &&
+            channel_id < batch.channel_count) {
+            auto *fast_lane = static_cast<GpunetioDeviceLane *>(batch.channels) + channel_id;
+            if (batch.lane == fast_lane && src.offset <= batch.local_length &&
+                bytes <= batch.local_length - src.offset &&
+                dst.offset <= batch.remote_length &&
+                bytes <= batch.remote_length - dst.offset &&
+                batch.local_base <= ~uint64_t{0} - src.offset &&
+                batch.remote_base <= ~uint64_t{0} - dst.offset) {
+                const uint64_t fast_laddr = batch.local_base + src.offset;
+                const uint64_t fast_raddr = batch.remote_base + dst.offset;
+                auto *fast_qp = static_cast<doca_gpu_dev_verbs_qp *>(batch.qp);
+                const uint32_t fast_capacity = batch.capacity;
+                if (fast_lane->generation == ~uint64_t{0} ||
+                    fast_lane->active_ticket == ~uint64_t{0}) {
+                    unlockLane(fast_lane);
+                    batch.lane_held = 0;
+                    return NIXL_ERR_BACKEND;
+                }
+                if (fast_lane->active_ticket - fast_lane->next_retire + 1 >
+                    uint64_t(fast_capacity) - 1) {
+                    const bool had_pending = batch.pending != 0;
+                    nixl_status_t mrc =
+                        makeRoomLocked(fast_lane, fast_qp, fast_capacity, 1, &batch.doorbells);
+                    if (had_pending) {
+                        batch.pending = 0;
+                    }
+                    if (mrc != NIXL_SUCCESS) {
+                        unlockLane(fast_lane);
+                        batch.lane_held = 0;
+                        return mrc;
+                    }
+                }
+                const uint64_t fast_ticket =
+                    doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(
+                        fast_qp,
+                        1,
+                        DOCA_GPUNETIO_VERBS_GPU_CODE_OPT_SKIP_AVAILABILITY_CHECK);
+                auto *fast_wqe = doca_gpu_dev_verbs_get_wqe_ptr(
+                    fast_qp, static_cast<uint16_t>(fast_ticket));
+                doca_gpu_dev_verbs_wqe_prepare_write(fast_qp,
+                                                     fast_wqe,
+                                                     static_cast<uint16_t>(fast_ticket),
+                                                     DOCA_GPUNETIO_MLX5_OPCODE_RDMA_WRITE,
+                                                     DOCA_GPUNETIO_MLX5_WQE_CTRL_CQ_UPDATE,
+                                                     0,
+                                                     fast_raddr,
+                                                     batch.remote_key,
+                                                     fast_laddr,
+                                                     batch.local_key,
+                                                     bytes);
+                doca_gpu_dev_verbs_mark_wqes_ready<owned_qp_mode>(
+                    fast_qp, fast_ticket, fast_ticket);
+                fast_lane->active_ticket = fast_ticket + 1;
+                ++fast_lane->generation;
+                bool fast_tail_published = false;
+                if (batch.mode == put_batch_immediate) {
+                    publishLocked(fast_lane, fast_qp);
+                    ++batch.doorbells;
+                    fast_tail_published = true;
+                } else {
+                    ++batch.pending;
+                    if (batch.mode == put_batch_auto && batch.pending >= batch.threshold) {
+                        publishLocked(fast_lane, fast_qp);
+                        ++batch.doorbells;
+                        batch.pending = 0;
+                        fast_tail_published = true;
+                    }
+                }
+                if (batch.mode != put_batch_immediate && !fast_tail_published) {
+                    batch.phase_hint = gpunetio_lane_phase_scalar;
+                } else {
+                    batch.lane_held = 0;
+                    unlockLane(fast_lane, fast_tail_published);
+                    batch.phase_hint = fast_lane->failed ?
+                        gpunetio_lane_phase_failed :
+                        (fast_lane->next_retire == fast_lane->active_ticket ?
+                             gpunetio_lane_phase_idle :
+                             (fast_tail_published ? gpunetio_lane_phase_posted :
+                                                    gpunetio_lane_phase_posted_unpublished));
+                }
+                return NIXL_IN_PROG;
+            }
         }
         nixl_status_t rc = checkStatus<mode>(status);
         if (rc != NIXL_SUCCESS) {
@@ -713,13 +801,6 @@ namespace scalar_batch_detail {
         const uint64_t ticket = doca_gpu_dev_verbs_reserve_wq_slots<owned_qp_mode>(
             qp, 1, DOCA_GPUNETIO_VERBS_GPU_CODE_OPT_SKIP_AVAILABILITY_CHECK);
         auto *wqe = doca_gpu_dev_verbs_get_wqe_ptr(qp, static_cast<uint16_t>(ticket));
-        {
-            auto *words = reinterpret_cast<uint64_t *>(wqe);
-#pragma unroll
-            for (int i = 0; i < 8; ++i) {
-                words[i] = 0;
-            }
-        }
         doca_gpu_dev_verbs_wqe_prepare_write(qp,
                                              wqe,
                                              static_cast<uint16_t>(ticket),
@@ -770,7 +851,7 @@ namespace scalar_batch_detail {
     }
 
     template<exec_mode_t mode>
-    __device__ inline nixl_status_t
+    __device__ __forceinline__ nixl_status_t
     flushBatchImpl(const memViewElem &remote, unsigned channel_id, PutBatchState &batch) {
         const auto *rview = static_cast<const GpunetioDeviceView *>(nullptr);
         nixl_status_t rc = unwrapView<mode>(remote, gpunetio_device_view_role_remote, &rview);
@@ -822,7 +903,7 @@ namespace scalar_batch_detail {
 } // namespace scalar_batch_detail
 
 template<typename T, exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 putScalar(T value,
           const memViewElem &dst,
           uint32_t active_mask,
@@ -834,7 +915,7 @@ putScalar(T value,
 }
 
 template<exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 putBatch(const memViewElem &src,
          const memViewElem &dst,
          size_t bytes,
@@ -847,7 +928,7 @@ putBatch(const memViewElem &src,
 }
 
 template<exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 flushBatch(const memViewElem &remote, unsigned channel_id, PutBatchState &batch) {
     return scalar_batch_detail::flushBatchImpl<mode>(remote, channel_id, batch);
 }
@@ -859,13 +940,13 @@ flushBatch(const memViewElem &remote, unsigned channel_id, PutBatchState &batch)
 namespace nixl::gpu {
 
 template<typename T, exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 putScalar(T, const memViewElem &, uint32_t, unsigned, uint64_t, xferStatusH *) {
     return NIXL_ERR_NOT_SUPPORTED;
 }
 
 template<exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 putBatch(const memViewElem &,
          const memViewElem &,
          size_t,
@@ -877,7 +958,7 @@ putBatch(const memViewElem &,
 }
 
 template<exec_mode_t mode>
-__device__ nixl_status_t
+__device__ __forceinline__ nixl_status_t
 flushBatch(const memViewElem &, unsigned, PutBatchState &) {
     return NIXL_ERR_NOT_SUPPORTED;
 }
