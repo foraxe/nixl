@@ -23,61 +23,49 @@
 
 class nixlLock {
     public:
-        nixlLock(const nixl_thread_sync_t sync_mode) {
-            assert_held_cb = [this](bool writer) {
-                if (writer) {
-                    m.AssertHeld();
-                } else {
-                    m.AssertReaderHeld();
-                }
-            };
+        explicit nixlLock(const nixl_thread_sync_t sync_mode) : mode_(sync_mode) {}
 
-            switch (sync_mode) {
-            case nixl_thread_sync_t::NIXL_THREAD_SYNC_NONE:
-                lock_cb = unlock_cb = lock_shared_cb = unlock_shared_cb = []() {};
-                assert_held_cb = [](bool) {};
-                break;
-            case nixl_thread_sync_t::NIXL_THREAD_SYNC_STRICT:
-                lock_cb = lock_shared_cb = [this]() { m.lock(); };
-                unlock_cb = unlock_shared_cb = [this]() { m.unlock(); };
-                break;
-            case nixl_thread_sync_t::NIXL_THREAD_SYNC_RW:
-                lock_cb = [this]() { m.lock(); };
-                unlock_cb = [this]() { m.unlock(); };
-                lock_shared_cb = [this]() { m.lock_shared(); };
-                unlock_shared_cb = [this]() { m.unlock_shared(); };
-                break;
+        void lock() {
+            if (mode_ != nixl_thread_sync_t::NIXL_THREAD_SYNC_NONE) {
+                m.lock();
             }
         }
 
-        void lock() {
-            lock_cb();
-        }
-
         void lock_shared() {
-            lock_shared_cb();
+            if (mode_ == nixl_thread_sync_t::NIXL_THREAD_SYNC_STRICT) {
+                m.lock();
+            } else if (mode_ == nixl_thread_sync_t::NIXL_THREAD_SYNC_RW) {
+                m.lock_shared();
+            }
         }
 
         void unlock() {
-            unlock_cb();
+            if (mode_ != nixl_thread_sync_t::NIXL_THREAD_SYNC_NONE) {
+                m.unlock();
+            }
         }
 
         void unlock_shared() {
-            unlock_shared_cb();
+            if (mode_ == nixl_thread_sync_t::NIXL_THREAD_SYNC_STRICT) {
+                m.unlock();
+            } else if (mode_ == nixl_thread_sync_t::NIXL_THREAD_SYNC_RW) {
+                m.unlock_shared();
+            }
         }
 
-        void
-        assertHeld(bool writer = true) {
-            assert_held_cb(writer);
+        void assertHeld(bool writer = true) {
+            if (mode_ == nixl_thread_sync_t::NIXL_THREAD_SYNC_NONE) {
+                return;
+            }
+            if (writer) {
+                m.AssertHeld();
+            } else {
+                m.AssertReaderHeld();
+            }
         }
 
     private:
-        std::function<void()> lock_cb;
-        std::function<void()> unlock_cb;
-        std::function<void()> lock_shared_cb;
-        std::function<void()> unlock_shared_cb;
-        std::function<void(bool writer)> assert_held_cb;
-
+        nixl_thread_sync_t mode_;
         absl::Mutex m;
 };
 

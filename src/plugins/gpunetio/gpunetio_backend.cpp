@@ -1495,13 +1495,9 @@ nixlDocaEngine::connectHostQp(struct nixlDocaRdmaQp *rdma_qp) {
 
 nixl_status_t
 nixlDocaEngine::postHostWrite(nixlDocaBckndReq *request, struct nixlDocaRdmaQp *peer) const {
-    if (request->hostPrepared && request->hostPeerCached == peer && !request->hostWrCache.empty()) {
+    if (request->hostPrepared && request->hostPeerCached == peer) {
         // Prepared requests keep their WR/SGE chain for the request lifetime; posting only
         // refreshes completion counters and rings the QP without allocation or a lock.
-        request->hostPeer = peer;
-        request->hostPath = true;
-        request->hostWrs = static_cast<uint32_t>(request->hostWrCache.size());
-        request->postedCount = request->positions.size();
         request->hostDone.store(0, std::memory_order_relaxed);
         request->hostError.store(false, std::memory_order_relaxed);
         struct ibv_send_wr *bad = nullptr;
@@ -2643,6 +2639,10 @@ nixlDocaEngine::prepXfer(const nixl_xfer_op_t &operation,
                 treq->hostWrCache[i].next = &treq->hostWrCache[i + 1];
             }
             treq->hostPeerCached = rdma_qp;
+            treq->hostPeer = rdma_qp;
+            treq->hostPath = true;
+            treq->hostWrs = static_cast<uint32_t>(treq->hostWrCache.size());
+            treq->postedCount = treq->positions.size();
             treq->hostPrepared = !treq->hostWrCache.empty();
         }
     }
